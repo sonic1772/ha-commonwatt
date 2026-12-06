@@ -286,23 +286,19 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 16px
 main{flex:999 1 560px;min-width:0;overflow:auto;padding:24px 12px}
 aside{flex:1 1 340px;max-width:440px;background:var(--card-background-color);border-left:1px solid var(--cw-line);padding:20px;display:flex;flex-direction:column;gap:16px}
 @media (max-width:900px){aside{max-width:none;border-left:0;border-top:1px solid var(--cw-line)}}
-.tree{display:flex;justify-content:center;min-width:max-content;padding:0 12px}
-.tree ul{display:flex;justify-content:center;padding:20px 0 0;margin:0;position:relative}
+.treewrap{position:relative;min-width:max-content;padding:0 12px}
+.links{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.tree{display:flex;justify-content:center;min-width:max-content;position:relative;z-index:1}
+.tree ul{display:flex;justify-content:center;gap:24px;padding:84px 0 0;margin:0}
 .tree>ul{padding-top:0}
-.tree li{list-style:none;position:relative;padding:20px 6px 0;display:flex;flex-direction:column;align-items:center}
-.tree>ul>li{padding-top:0}
-.tree li::before,.tree li::after{content:"";position:absolute;top:0;right:50%;width:50%;height:20px;border-top:2px solid var(--cw-line)}
-.tree li::after{right:auto;left:50%;border-left:2px solid var(--cw-line)}
-.tree li:only-child::before,.tree li:only-child::after{display:none}
-.tree li:only-child{padding-top:20px}
-.tree>ul>li:only-child{padding-top:0}
-.tree li:first-child::before,.tree li:last-child::after{border:0}
-.tree li:last-child::before{border-right:2px solid var(--cw-line);border-radius:0 8px 0 0}
-.tree li:first-child::after{border-radius:8px 0 0 0}
-.tree ul ul::before{content:"";position:absolute;top:0;left:50%;height:20px;border-left:2px solid var(--cw-line)}
-.tree li:only-child>.card{position:relative}
-.tree ul ul>li:only-child::after{display:block;border-top:0;left:50%;width:0}
-.card{width:200px;text-align:left;padding:12px;border-radius:12px;border:1px solid var(--cw-line);background:var(--card-background-color);color:var(--primary-text-color)}
+.tree li{list-style:none;display:flex;flex-direction:column;align-items:center}
+.netwrap{position:relative;z-index:1;height:84px;display:flex;justify-content:center;align-items:flex-start}
+.lk-base{fill:none;stroke:var(--cw-line);stroke-width:2;stroke-linecap:butt}
+.lk-strand{fill:none;stroke-linecap:butt;stroke-opacity:.38}
+.lk{fill:none;stroke-linecap:butt;stroke-dasharray:6 20;stroke-opacity:.95}
+@keyframes cwlk{to{stroke-dashoffset:-52}}
+@media (prefers-reduced-motion:no-preference){.lk{animation:cwlk 1.1s linear infinite}}
+.card{width:200px;text-align:left;padding:12px;border-radius:12px;border:1px solid var(--cw-line);background:var(--card-background-color,#fff);position:relative;color:var(--primary-text-color)}
 .card:hover{border-color:var(--secondary-text-color)}
 .card.sel{outline:3px solid var(--primary-color);outline-offset:2px}
 .card.grid{border-width:2px}
@@ -376,7 +372,6 @@ li.cur .dot{border:2px solid var(--cw-teal)}
 @keyframes cwd{from{background-position:0 0}to{background-position:0 14px}}
 @keyframes cwu{from{background-position:0 14px}to{background-position:0 0}}
 @media (prefers-reduced-motion:no-preference){.dn i{animation:cwd .9s linear infinite}.up i{animation:cwu .9s linear infinite}}
-.netwrap{display:flex;flex-direction:column;align-items:center;gap:4px;margin-bottom:0}
 .netlabel{font-size:12px;color:var(--secondary-text-color)}
 .netbar{height:20px;display:flex;gap:2px}
 .seg{display:flex;border:1px solid var(--cw-line);border-radius:8px;overflow:hidden}
@@ -643,9 +638,16 @@ class CommonWattPanel extends HTMLElement {
       chips.push(`<span class="chip warn">${esc(this.t("missing"))}: ${esc(m)}</span>`);
     }
     if (this._live.error) chips.push(`<span class="chip warn">${esc(this._errText(this._live.error))}</span>`);
-    el.innerHTML = `${this._netHTML(root)}<div class="tree"><ul>${this._meterHTML(root, nodes)}</ul></div><div class="status">${chips.join("")}</div>`;
+    el.innerHTML = `<div class="treewrap"><svg class="links" aria-hidden="true"></svg>${this._netHTML(root)}<div class="tree"><ul>${this._meterHTML(root, nodes)}</ul></div></div><div class="status">${chips.join("")}</div>`;
     el.querySelectorAll("[data-id]").forEach((c) =>
       c.addEventListener("click", () => this._select(c.dataset.id)));
+    this._linkNodes = nodes;
+    requestAnimationFrame(() => this._drawLinks());
+    if (!this._ro) {
+      this._ro = new ResizeObserver(() => this._drawLinks());
+    }
+    this._ro.disconnect();
+    this._ro.observe(el);
   }
 
   _bars(parts, dir) {
@@ -656,13 +658,127 @@ class CommonWattPanel extends HTMLElement {
 
   _netHTML(root) {
     const res = this._live.result;
-    if (!res) return "";
+    if (!res) return `<div class="netwrap"><span class="netlabel" id="netlabel">${esc(this.t("grid"))}</span></div>`;
     const g = res.node_flow[root.id];
-    if (g === undefined) return "";
-    const w = Math.min(14, 2 + Math.abs(g) / 120);
+    if (g === undefined) return `<div class="netwrap"><span class="netlabel" id="netlabel">${esc(this.t("grid"))}</span></div>`;
     const label = `${this.t("grid")} · ${fmtW(Math.abs(g))} ${g >= 0 ? this.t("import") : this.t("export")}`;
-    return `<div class="netwrap"><span class="netlabel">${esc(label)}</span>
-      <div class="netbar ${g >= 0 ? "dn" : "up"}" aria-hidden="true"><i class="${g >= 0 ? "f-grid" : "f-sh"}" style="width:${w.toFixed(1)}px"></i></div></div>`;
+    return `<div class="netwrap"><span class="netlabel" id="netlabel">${esc(label)}</span></div>`;
+  }
+
+  _edgeFlows(nodes) {
+    // [childId, parentId, [[color, watts, direction]]] ; direction "down" = parent -> child
+    const res = this._live.result;
+    const edges = [];
+    const C = { grid: "#8A9893", sh: "#1D9E75", own: "#BA7517" };
+    for (const m of this._byType(nodes, "meter")) {
+      if (!m.data.parent || m.data.parent === "__none__") continue;
+      const party = this._partyOf(m.id, nodes);
+      const comps = [];
+      if (res) {
+        const pr = party ? res.parties[party.id] : null;
+        if (pr) {
+          if (pr.grid >= 1) comps.push([C.grid, pr.grid, "down"]);
+          if (pr.export >= 1) comps.push([C.own, pr.export, "up"]);
+        } else {
+          const f = res.node_flow[m.id] || 0;
+          if (Math.abs(f) >= 1) comps.push([C.grid, Math.abs(f), f >= 0 ? "down" : "up"]);
+        }
+      }
+      edges.push([m.id, m.data.parent, comps]);
+    }
+    for (const s of this._byType(nodes, "source")) {
+      const comps = [];
+      const sr = res?.sources[s.id];
+      if (sr && s.data.ownership === "shared") {
+        if (sr.feed_in >= 1) comps.push([C.sh, sr.feed_in, "up"]);
+      } else if (sr && Math.abs(sr.production) >= 1) {
+        comps.push([C.own, Math.abs(sr.production), sr.production >= 0 ? "up" : "down"]);
+      }
+      edges.push([s.id, s.data.meter, comps]);
+    }
+    this._routes = [];
+    for (const s of this._byType(nodes, "source")) {
+      if (s.data.ownership !== "shared" || !res) continue;
+      for (const p of this._byType(nodes, "party")) {
+        const w = res.parties[p.id]?.shared?.[s.id] || 0;
+        if (w >= 1) this._routes.push({ from: s.id, to: p.data.meter, via: s.data.meter, color: C.sh, w });
+      }
+    }
+    const root = this._rootMeter(nodes);
+    if (root) {
+      const g = res?.node_flow[root.id];
+      const comps = g !== undefined && Math.abs(g) >= 1 ? [[g >= 0 ? C.grid : C.sh, Math.abs(g), g >= 0 ? "down" : "up"]] : [];
+      edges.push([root.id, "__net__", comps]);
+    }
+    return edges;
+  }
+
+  _drawLinks() {
+    const host = this.shadowRoot.querySelector(".treewrap");
+    const svg = host?.querySelector(".links");
+    if (!host || !svg || !this._linkNodes) return;
+    const hb = host.getBoundingClientRect();
+    svg.setAttribute("width", host.scrollWidth);
+    svg.setAttribute("height", host.scrollHeight);
+    const box = (id) => {
+      const el = id === "__net__" ? host.querySelector("#netlabel") : host.querySelector(`[data-id="${CSS.escape(id)}"]`);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.left - hb.left + r.width / 2, left: r.left - hb.left, w: r.width, top: r.top - hb.top, bottom: r.bottom - hb.top };
+    };
+    const width = (w) => Math.min(16, 2.5 + w / 110);
+    const edges = this._edgeFlows(this._linkNodes)
+      .map(([cid, pid, comps]) => ({ c: box(cid), p: box(pid), pid, comps }))
+      .filter((e) => e.c && e.p);
+    // spread the edges of one parent along its bottom edge, ordered by child position
+    const byParent = {};
+    for (const e of edges) (byParent[e.pid] = byParent[e.pid] || []).push(e);
+    for (const list of Object.values(byParent)) {
+      list.sort((a, b) => a.c.x - b.c.x);
+      const p = list[0].p;
+      const span = Math.min(p.w * 0.7, 40 * list.length);
+      list.forEach((e, i) => {
+        e.px = list.length === 1 ? p.x : p.x - span / 2 + (span * i) / (list.length - 1);
+      });
+    }
+    let base = "";
+    let strands = "";
+    let flows = "";
+    for (const e of edges) {
+      const x1 = e.px, y1 = e.p.bottom + (e.pid === "__net__" ? 6 : 0), x2 = e.c.x, y2 = e.c.top;
+      const dy = Math.max(30, (y2 - y1) * 0.6);
+      const curve = (ox, rev) => {
+        const a = [x1 + ox, y1], b = [x2 + ox, y2];
+        const [st, en] = rev ? [b, a] : [a, b];
+        const k = rev ? -dy : dy;
+        return `M${st[0].toFixed(1)} ${st[1].toFixed(1)} C${st[0].toFixed(1)} ${(st[1] + k).toFixed(1)},${en[0].toFixed(1)} ${(en[1] - k).toFixed(1)},${en[0].toFixed(1)} ${en[1].toFixed(1)}`;
+      };
+      base += `<path class="lk-base" d="${curve(0, false)}"/>`;
+      const total = e.comps.reduce((a, [, w]) => a + width(w) + 2, -2);
+      let off = -total / 2;
+      for (const [color, w, dir] of e.comps) {
+        const sw = width(w);
+        const o = off + sw / 2;
+        off += sw + 2;
+        const d = curve(o, dir === "up");
+        strands += `<path class="lk-strand" d="${d}" stroke="${color}" stroke-width="${sw.toFixed(1)}"><title>${fmtW(w)}</title></path>`;
+        flows += `<path class="lk" d="${d}" stroke="${color}" stroke-width="${Math.max(2, Math.min(6, sw * 0.5)).toFixed(1)}"/>`;
+      }
+    }
+    // direct routes from a shared source to each unit it supplies
+    const routes = (this._routes || []).map((r) => ({ ...r, a: box(r.from), b: box(r.to), v: box(r.via) })).filter((r) => r.a && r.b && r.v);
+    routes.sort((r1, r2) => r2.b.x - r1.b.x);
+    routes.forEach((r, i) => {
+      const sw = width(r.w);
+      const jy = r.v.bottom + 22 + i * (sw + 4);
+      const sx = r.a.x + (i - (routes.length - 1) / 2) * (sw + 3);
+      const ux = r.b.x + (r.b.x < r.a.x ? 1 : -1) * 18;
+      const jx = (sx + ux) / 2;
+      const d = `M${sx.toFixed(1)} ${r.a.top.toFixed(1)} C${sx.toFixed(1)} ${jy.toFixed(1)},${((sx + jx) / 2).toFixed(1)} ${jy.toFixed(1)},${jx.toFixed(1)} ${jy.toFixed(1)} C${((jx + ux) / 2).toFixed(1)} ${jy.toFixed(1)},${ux.toFixed(1)} ${jy.toFixed(1)},${ux.toFixed(1)} ${r.b.top.toFixed(1)}`;
+      strands += `<path class="lk-strand" d="${d}" stroke="${r.color}" stroke-width="${sw.toFixed(1)}"><title>${fmtW(r.w)}</title></path>`;
+      flows += `<path class="lk" d="${d}" stroke="${r.color}" stroke-width="${Math.max(2, Math.min(6, sw * 0.5)).toFixed(1)}"/>`;
+    });
+    svg.innerHTML = base + strands + flows;
   }
 
   _meterHTML(meter, nodes) {
@@ -706,7 +822,7 @@ class CommonWattPanel extends HTMLElement {
         ? this._bars([["f-own", pr.own_used], ["f-sh", pr.shared_total], ["f-grid", pr.grid]], "dn")
         : this._bars([["f-grid", Math.abs(flow_ || 0)]], (flow_ || 0) >= 0 ? "dn" : "up");
     }
-    return `<li>${bars}<button class="${cls}" data-id="${esc(meter.id)}">${body}</button>${kids.length ? `<ul>${kids.join("")}</ul>` : ""}</li>`;
+    return `<li><button class="${cls}" data-id="${esc(meter.id)}">${body}</button>${kids.length ? `<ul>${kids.join("")}</ul>` : ""}</li>`;
   }
 
   _sourceHTML(src) {
@@ -718,7 +834,7 @@ class CommonWattPanel extends HTMLElement {
     const kind = { pv: this.t("pv"), battery: this.t("battery"), other: this.t("other") }[src.data.source_kind || "pv"];
     const prod = sr ? sr.production : 0;
     const bars = this._bars([[shared ? "f-sh" : "f-own", Math.abs(prod)]], prod >= 0 ? "up" : "dn");
-    return `<li>${bars}<button class="card small src-${shared ? "shared" : "private"}${bad ? " bad" : ""}${sel}" data-id="${esc(src.id)}">
+    return `<li><button class="card small src-${shared ? "shared" : "private"}${bad ? " bad" : ""}${sel}" data-id="${esc(src.id)}">
       <div class="row"><span class="cname">${esc(src.title)}</span><span class="badge ${shared ? "shared" : "private"}">${esc(this.t(shared ? "shared" : "private"))}</span></div>
       <div class="val">${bad ? esc(this.t("noData")) : fmtW(sr ? sr.production : null)}</div>
       <div class="sub">${esc(kind)}${sr && sr.feed_in > 1 ? ` · ${esc(this.t("feedIn"))} ${fmtW(sr.feed_in)}` : ""}${sr && sr.production < -1 ? ` · ${esc(this.t("charging"))}` : ""}</div></button></li>`;
