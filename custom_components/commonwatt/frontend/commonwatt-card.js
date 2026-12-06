@@ -1,11 +1,13 @@
 /*
  * CommonWatt card for dashboards: the meter tree with live values and
- * curved power-flow strands, read-only, like the tree in the CommonWatt panel.
+ * metro-style power-flow lines, read-only, like the tree in the CommonWatt panel.
  *
  *   type: custom:commonwatt-flow-card
  *   entry_id: <optional, first building if left out>
  *   title: <optional>
  */
+
+import { cwLanes, cwMetroSvg, cwMetroCss } from "./commonwatt-lines.js";
 
 // Material Design Icons (Apache 2.0), https://pictogrammers.com
 const CW_ICONS = {
@@ -74,11 +76,7 @@ ha-card{display:block;padding:14px 12px 12px;overflow:hidden}
 .s{font-size:10.5px;color:var(--secondary-text-color,#5b6b66);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar{display:flex;height:4px;border-radius:2px;overflow:hidden;margin-top:5px;background:var(--divider-color,#dde3e0)}
 .bar i{display:block}
-.lk-base{fill:none;stroke:var(--divider-color,#dde3e0);stroke-width:1.5}
-.lk-strand{fill:none;stroke-linecap:butt;stroke-opacity:.38}
-.lk{fill:none;stroke-linecap:butt;stroke-dasharray:6 20;stroke-opacity:.95}
-@keyframes cwlk{to{stroke-dashoffset:-52}}
-@media (prefers-reduced-motion:no-preference){.lk{animation:cwlk 1.1s linear infinite}}
+${cwMetroCss("var(--ha-card-background,var(--card-background-color,#fff))")}
 .foot{display:flex;justify-content:center;margin-top:8px}
 .chip{font-size:11.5px;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,#1D9E75 14%,transparent);color:var(--primary-text-color,#1b2421)}
 .chip.warn{background:color-mix(in srgb,#C62828 14%,transparent);color:#C62828}
@@ -267,44 +265,6 @@ class CommonWattFlowCard extends HTMLElement {
     fit.style.height = `${wrap.scrollHeight * scale}px`;
   }
 
-  _edges() {
-    const r = this._data.live.result;
-    const edges = [];
-    for (const m of this._byType("meter")) {
-      if (!m.data.parent || m.data.parent === "__none__") continue;
-      const party = this._party(m.id);
-      const comps = [];
-      const pr = party ? r.parties[party.id] : null;
-      if (pr) {
-        if (pr.grid >= 1) comps.push([COL.grid, pr.grid, "down"]);
-        if (pr.export >= 1) comps.push([COL.own, pr.export, "up"]);
-      } else {
-        const f = r.node_flow[m.id] || 0;
-        if (Math.abs(f) >= 1) comps.push([COL.grid, Math.abs(f), f >= 0 ? "down" : "up"]);
-      }
-      edges.push([m.id, m.data.parent, comps]);
-    }
-    const routes = [];
-    for (const s of this._byType("source")) {
-      const sr = r.sources[s.id];
-      const comps = [];
-      if (sr && s.data.ownership === "shared") {
-        if (sr.feed_in >= 1) comps.push([COL.sh, sr.feed_in, "up"]);
-        for (const p of this._byType("party")) {
-          const w = r.parties[p.id]?.shared?.[s.id] || 0;
-          if (w >= 1) routes.push({ from: s.id, to: p.data.meter, via: s.data.meter, w });
-        }
-      } else if (sr && Math.abs(sr.production) >= 1) {
-        comps.push([COL.own, Math.abs(sr.production), sr.production >= 0 ? "up" : "down"]);
-      }
-      edges.push([s.id, s.data.meter, comps]);
-    }
-    const root = this._root();
-    const g = r.node_flow[root.id];
-    edges.push([root.id, "__net__", Math.abs(g) >= 1 ? [[g >= 0 ? COL.grid : COL.sh, Math.abs(g), g >= 0 ? "down" : "up"]] : []]);
-    return { edges, routes };
-  }
-
   _drawLinks(wrap) {
     const svg = wrap.querySelector(".links");
     const wb = wrap.getBoundingClientRect();
@@ -316,52 +276,7 @@ class CommonWattFlowCard extends HTMLElement {
       const b = el.getBoundingClientRect();
       return { x: b.left - wb.left + b.width / 2, w: b.width, top: b.top - wb.top, bottom: b.bottom - wb.top };
     };
-    const width = (w) => Math.min(12, 2 + w / 140);
-    const { edges, routes } = this._edges();
-    const list = edges.map(([cid, pid, comps]) => ({ c: box(cid), p: box(pid), pid, comps })).filter((e) => e.c && e.p);
-    const byParent = {};
-    for (const e of list) (byParent[e.pid] = byParent[e.pid] || []).push(e);
-    for (const l of Object.values(byParent)) {
-      l.sort((a, b) => a.c.x - b.c.x);
-      const span = Math.min(l[0].p.w * 0.7, 34 * l.length);
-      l.forEach((e, i) => { e.px = l.length === 1 ? e.p.x : e.p.x - span / 2 + (span * i) / (l.length - 1); });
-    }
-    let base = "", strands = "", flows = "";
-    const pulse = (sw) => Math.max(1.5, Math.min(5, sw * 0.5)).toFixed(1);
-    for (const e of list) {
-      const x1 = e.px, y1 = e.p.bottom + (e.pid === "__net__" ? 4 : 0), x2 = e.c.x, y2 = e.c.top;
-      const dy = Math.max(24, (y2 - y1) * 0.6);
-      const curve = (o, rev) => {
-        const a = [x1 + o, y1], b = [x2 + o, y2];
-        const [s, t] = rev ? [b, a] : [a, b];
-        const k = rev ? -dy : dy;
-        return `M${s[0].toFixed(1)} ${s[1].toFixed(1)} C${s[0].toFixed(1)} ${(s[1] + k).toFixed(1)},${t[0].toFixed(1)} ${(t[1] - k).toFixed(1)},${t[0].toFixed(1)} ${t[1].toFixed(1)}`;
-      };
-      base += `<path class="lk-base" d="${curve(0, false)}"/>`;
-      const total = e.comps.reduce((a, [, w]) => a + width(w) + 2, -2);
-      let off = -total / 2;
-      for (const [color, w, dir] of e.comps) {
-        const sw = width(w);
-        const o = off + sw / 2;
-        off += sw + 2;
-        const d = curve(o, dir === "up");
-        strands += `<path class="lk-strand" d="${d}" stroke="${color}" stroke-width="${sw.toFixed(1)}"><title>${cwW(w)}</title></path>`;
-        flows += `<path class="lk" d="${d}" stroke="${color}" stroke-width="${pulse(sw)}"/>`;
-      }
-    }
-    const rs = routes.map((r) => ({ ...r, a: box(r.from), b: box(r.to), v: box(r.via) })).filter((r) => r.a && r.b && r.v);
-    rs.sort((r1, r2) => r2.b.x - r1.b.x);
-    rs.forEach((r, i) => {
-      const sw = width(r.w);
-      const jy = r.v.bottom + 18 + i * (sw + 3);
-      const sx = r.a.x + (i - (rs.length - 1) / 2) * (sw + 3);
-      const ux = r.b.x + (r.b.x < r.a.x ? 1 : -1) * 14;
-      const jx = (sx + ux) / 2;
-      const d = `M${sx.toFixed(1)} ${r.a.top.toFixed(1)} C${sx.toFixed(1)} ${jy.toFixed(1)},${((sx + jx) / 2).toFixed(1)} ${jy.toFixed(1)},${jx.toFixed(1)} ${jy.toFixed(1)} C${((jx + ux) / 2).toFixed(1)} ${jy.toFixed(1)},${ux.toFixed(1)} ${jy.toFixed(1)},${ux.toFixed(1)} ${r.b.top.toFixed(1)}`;
-      strands += `<path class="lk-strand" d="${d}" stroke="${COL.sh}" stroke-width="${sw.toFixed(1)}"><title>${cwW(r.w)}</title></path>`;
-      flows += `<path class="lk" d="${d}" stroke="${COL.sh}" stroke-width="${pulse(sw)}"/>`;
-    });
-    svg.innerHTML = base + strands + flows;
+    svg.innerHTML = cwMetroSvg(cwLanes(this._nodes, this._data.live.result), box, cwW, { gap: 2 });
   }
 }
 

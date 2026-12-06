@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - CI checks strict typing (mypy) and test coverage of at least 95 %.
 
 ### Changed
+- Power-flow lines in the meter tree and the dashboard card are drawn like a metro map: every possible flow is its own lane, lanes that share a way run side by side with rounded corners, a light pulse shows the direction. Lanes keep their place when a flow starts or stops; a connection without any flow is shown as a thin rail.
 - A meter without a usable value and its recovery are logged once each, instead of not at all.
 - *Balance error* is a diagnostic sensor; *estimated energy* is disabled by default.
 - Base entity moved to `entity.py`; sensor platform declares `PARALLEL_UPDATES`.
