@@ -26,6 +26,17 @@ const TEXT = {
     fromOwn: "eigen",
     fromGrid: "Netz",
     overview: "Übersicht",
+    viewTree: "Zählerbaum",
+    viewFlow: "Wer bekommt was",
+    periodNow: "Jetzt",
+    periodDay: "Heute",
+    periodMonth: "Monat",
+    periodYear: "Jahr",
+    ownSources: "Eigene Quellen {name}",
+    feedInNode: "Einspeisung",
+    selfSupply: "Eigenversorgung",
+    noStats: "Für diesen Zeitraum gibt es noch keine Werte. Die kWh-Zähler brauchen etwas Laufzeit.",
+    charging: "lädt",
     balanceOk: "Bilanz geht auf",
     balanceOff: "Bilanz weicht ab",
     deviation: "Abweichung",
@@ -138,6 +149,17 @@ const TEXT = {
     fromOwn: "own",
     fromGrid: "grid",
     overview: "Overview",
+    viewTree: "Meter tree",
+    viewFlow: "Who gets what",
+    periodNow: "Now",
+    periodDay: "Today",
+    periodMonth: "Month",
+    periodYear: "Year",
+    ownSources: "Own sources {name}",
+    feedInNode: "Fed in",
+    selfSupply: "Self-supply",
+    noStats: "No values for this period yet. The kWh counters need some running time.",
+    charging: "charging",
     balanceOk: "Balance adds up",
     balanceOff: "Balance is off",
     deviation: "deviation",
@@ -346,6 +368,30 @@ li.cur .dot{border:2px solid var(--cw-teal)}
 .mini{display:flex;flex-direction:column;gap:6px}
 .mini div{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--cw-line);font-size:13px}
 .mini .l1{margin-left:14px}.mini .l2{margin-left:28px}
+.flowin{position:absolute;top:0;left:50%;transform:translateX(-50%);height:20px;display:flex;gap:2px;z-index:1}
+.flowin i,.netbar i{display:block;height:100%;border-radius:2px}
+.f-grid{background:repeating-linear-gradient(180deg,#8A9893 0 8px,#C9D3CF 8px 14px)}
+.f-sh{background:repeating-linear-gradient(180deg,#1D9E75 0 8px,#9FE1CB 8px 14px)}
+.f-own{background:repeating-linear-gradient(180deg,#BA7517 0 8px,#FAC775 8px 14px)}
+@keyframes cwd{from{background-position:0 0}to{background-position:0 14px}}
+@keyframes cwu{from{background-position:0 14px}to{background-position:0 0}}
+@media (prefers-reduced-motion:no-preference){.dn i{animation:cwd .9s linear infinite}.up i{animation:cwu .9s linear infinite}}
+.netwrap{display:flex;flex-direction:column;align-items:center;gap:4px;margin-bottom:0}
+.netlabel{font-size:12px;color:var(--secondary-text-color)}
+.netbar{height:20px;display:flex;gap:2px}
+.seg{display:flex;border:1px solid var(--cw-line);border-radius:8px;overflow:hidden}
+.seg button{min-height:36px;padding:0 12px;border:0;background:var(--card-background-color);color:var(--primary-text-color);font-size:13px}
+.seg button.on{background:var(--cw-teal);color:#fff;font-weight:500}
+.flowview{max-width:1000px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.sankey{background:var(--card-background-color);border:1px solid var(--cw-line);border-radius:14px;padding:12px}
+.sankey svg text{fill:var(--primary-text-color)}
+.sankey svg text.q{fill:var(--secondary-text-color)}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.kpi{padding:12px;border-radius:12px;background:var(--card-background-color);border:1px solid var(--cw-line)}
+.kpi b{display:block;font-size:22px;font-weight:500}
+@media (max-width:600px){.kpis{grid-template-columns:minmax(0,1fr)}}
+@keyframes cwdash{to{stroke-dashoffset:-48}}
+@media (prefers-reduced-motion:no-preference){.sk-flow{animation:cwdash 1.2s linear infinite}}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--primary-text-color);color:var(--primary-background-color);padding:10px 16px;border-radius:8px;font-size:14px}
 `;
 
@@ -363,6 +409,9 @@ class CommonWattPanel extends HTMLElement {
     this._unsub = null;
     this._busy = false;
     this._previewTimer = null;
+    this._view = "tree";
+    this._period = "now";
+    this._stats = null;
   }
 
   set hass(hass) {
@@ -435,6 +484,10 @@ class CommonWattPanel extends HTMLElement {
       this._render();
       return;
     }
+    if (this._view === "flow") {
+      if (this._period === "now") this._renderFlow();
+      return;
+    }
     this._renderTree();
     if (!this._draft) this._renderSide();
     else this._refreshLiveInputs();
@@ -500,6 +553,13 @@ class CommonWattPanel extends HTMLElement {
         this._navigate("/config/integrations/dashboard/add?domain=commonwatt"));
       return;
     }
+    if (this._view === "flow") {
+      root.innerHTML = `<style>${STYLE}</style><div class="app">${this._headerHTML(true)}
+        <div class="body"><main id="flow"></main></div></div>`;
+      this._bindHeader();
+      this._renderFlow();
+      return;
+    }
     root.innerHTML = `<style>${STYLE}</style><div class="app">${this._headerHTML(true)}
       <div class="body"><main id="tree"></main><aside id="side"></aside></div></div>`;
     this._bindHeader();
@@ -514,8 +574,13 @@ class CommonWattPanel extends HTMLElement {
     const title = this._buildings.length > 1
       ? `<select id="bsel" aria-label="Gebäude">${opts}</select>`
       : `<h1>${esc(this._building?.title || this.t("title"))}</h1>`;
+    const viewSeg = withTools && !this._wizard
+      ? `<div class="seg" role="group" aria-label="Ansicht">
+          <button data-view="tree" class="${this._view === "tree" ? "on" : ""}">${esc(this.t("viewTree"))}</button>
+          <button data-view="flow" class="${this._view === "flow" ? "on" : ""}">${esc(this.t("viewFlow"))}</button></div>`
+      : "";
     const tools = withTools && !this._wizard
-      ? `<div class="tools">
+      ? `<div class="tools">${viewSeg}
           <button class="btn" data-add="unit">${esc(this.t("addUnit"))}</button>
           <button class="btn" data-add="source">${esc(this.t("addSource"))}</button>
           <button class="btn" data-add="meter">${esc(this.t("addMeter"))}</button>
@@ -541,6 +606,13 @@ class CommonWattPanel extends HTMLElement {
     });
     r.querySelectorAll("[data-add]").forEach((b) =>
       b.addEventListener("click", () => this._newNode(b.dataset.add)));
+    r.querySelectorAll("[data-view]").forEach((b) =>
+      b.addEventListener("click", () => {
+        this._view = b.dataset.view;
+        this._draft = null;
+        this._sel = null;
+        this._render();
+      }));
     r.getElementById("wizbtn")?.addEventListener("click", () => {
       this._openWizard();
       this._render();
@@ -571,9 +643,26 @@ class CommonWattPanel extends HTMLElement {
       chips.push(`<span class="chip warn">${esc(this.t("missing"))}: ${esc(m)}</span>`);
     }
     if (this._live.error) chips.push(`<span class="chip warn">${esc(this._errText(this._live.error))}</span>`);
-    el.innerHTML = `<div class="tree"><ul>${this._meterHTML(root, nodes)}</ul></div><div class="status">${chips.join("")}</div>`;
+    el.innerHTML = `${this._netHTML(root)}<div class="tree"><ul>${this._meterHTML(root, nodes)}</ul></div><div class="status">${chips.join("")}</div>`;
     el.querySelectorAll("[data-id]").forEach((c) =>
       c.addEventListener("click", () => this._select(c.dataset.id)));
+  }
+
+  _bars(parts, dir) {
+    const w = (v) => Math.min(14, 2 + v / 120);
+    const items = parts.filter(([, v]) => v >= 1).map(([cls, v]) => `<i class="${cls}" style="width:${w(v).toFixed(1)}px"></i>`);
+    return items.length ? `<div class="flowin ${dir}" aria-hidden="true">${items.join("")}</div>` : "";
+  }
+
+  _netHTML(root) {
+    const res = this._live.result;
+    if (!res) return "";
+    const g = res.node_flow[root.id];
+    if (g === undefined) return "";
+    const w = Math.min(14, 2 + Math.abs(g) / 120);
+    const label = `${this.t("grid")} · ${fmtW(Math.abs(g))} ${g >= 0 ? this.t("import") : this.t("export")}`;
+    return `<div class="netwrap"><span class="netlabel">${esc(label)}</span>
+      <div class="netbar ${g >= 0 ? "dn" : "up"}" aria-hidden="true"><i class="${g >= 0 ? "f-grid" : "f-sh"}" style="width:${w.toFixed(1)}px"></i></div></div>`;
   }
 
   _meterHTML(meter, nodes) {
@@ -582,6 +671,7 @@ class CommonWattPanel extends HTMLElement {
     const isRoot = meter.data.kind === "grid";
     const isRest = meter.data.kind === "virtual";
     const flow = res ? res.node_flow[meter.id] : undefined;
+    const flow_ = flow;
     const bad = this._isMissing(meter.data.power_entity);
     const sel = this._sel === meter.id ? " sel" : "";
     let body;
@@ -609,7 +699,14 @@ class CommonWattPanel extends HTMLElement {
       ...this._childMeters(meter.id, nodes).map((m) => this._meterHTML(m, nodes)),
       ...this._sourcesAt(meter.id, nodes).map((s) => this._sourceHTML(s)),
     ];
-    return `<li><button class="${cls}" data-id="${esc(meter.id)}">${body}</button>${kids.length ? `<ul>${kids.join("")}</ul>` : ""}</li>`;
+    let bars = "";
+    if (!isRoot && res) {
+      const pr = party ? res.parties[party.id] : null;
+      bars = pr
+        ? this._bars([["f-own", pr.own_used], ["f-sh", pr.shared_total], ["f-grid", pr.grid]], "dn")
+        : this._bars([["f-grid", Math.abs(flow_ || 0)]], (flow_ || 0) >= 0 ? "dn" : "up");
+    }
+    return `<li>${bars}<button class="${cls}" data-id="${esc(meter.id)}">${body}</button>${kids.length ? `<ul>${kids.join("")}</ul>` : ""}</li>`;
   }
 
   _sourceHTML(src) {
@@ -619,10 +716,12 @@ class CommonWattPanel extends HTMLElement {
     const bad = this._isMissing(src.data.power_entity);
     const sel = this._sel === src.id ? " sel" : "";
     const kind = { pv: this.t("pv"), battery: this.t("battery"), other: this.t("other") }[src.data.source_kind || "pv"];
-    return `<li><button class="card small src-${shared ? "shared" : "private"}${bad ? " bad" : ""}${sel}" data-id="${esc(src.id)}">
+    const prod = sr ? sr.production : 0;
+    const bars = this._bars([[shared ? "f-sh" : "f-own", Math.abs(prod)]], prod >= 0 ? "up" : "dn");
+    return `<li>${bars}<button class="card small src-${shared ? "shared" : "private"}${bad ? " bad" : ""}${sel}" data-id="${esc(src.id)}">
       <div class="row"><span class="cname">${esc(src.title)}</span><span class="badge ${shared ? "shared" : "private"}">${esc(this.t(shared ? "shared" : "private"))}</span></div>
       <div class="val">${bad ? esc(this.t("noData")) : fmtW(sr ? sr.production : null)}</div>
-      <div class="sub">${esc(kind)}${sr && sr.feed_in > 1 ? ` · ${esc(this.t("feedIn"))} ${fmtW(sr.feed_in)}` : ""}</div></button></li>`;
+      <div class="sub">${esc(kind)}${sr && sr.feed_in > 1 ? ` · ${esc(this.t("feedIn"))} ${fmtW(sr.feed_in)}` : ""}${sr && sr.production < -1 ? ` · ${esc(this.t("charging"))}` : ""}</div></button></li>`;
   }
 
   _errText(code) {
@@ -1069,6 +1168,193 @@ class CommonWattPanel extends HTMLElement {
     t.textContent = text;
     this.shadowRoot.appendChild(t);
     setTimeout(() => t.remove(), 2000);
+  }
+
+  // ---------- flow view (who gets what) ----------
+  _flowData() {
+    const nodes = this._nodes;
+    const parties = this._byType(nodes, "party");
+    const sources = this._byType(nodes, "source");
+    const shared = sources.filter((x) => x.data.ownership === "shared");
+    if (this._period === "now") {
+      const r = this._live.result;
+      if (!r) return null;
+      const P = {};
+      for (const p of parties) {
+        const pr = r.parties[p.id];
+        if (pr) P[p.id] = { grid: pr.grid, own: pr.own_used, export: pr.export, shared: { ...pr.shared } };
+      }
+      const S = {};
+      for (const src of sources) {
+        const sr = r.sources[src.id];
+        if (sr) S[src.id] = { feed_in: sr.feed_in };
+      }
+      return { unit: "W", P, S, parties, shared, balance: r.balance_error };
+    }
+    if (!this._stats || this._stats.period !== this._period) return undefined;
+    return { unit: "kWh", ...this._stats.data, parties, shared, balance: null };
+  }
+
+  async _loadStats() {
+    const period = this._period;
+    const ent = this._building.entities || {};
+    const e = this._entryId;
+    const parties = this._byType(this._nodes, "party");
+    const sources = this._byType(this._nodes, "source");
+    const shared = sources.filter((x) => x.data.ownership === "shared");
+    const want = [];
+    for (const p of parties) {
+      want.push([p.id, "grid", `${e}_${p.id}_energy_grid`]);
+      want.push([p.id, "own", `${e}_${p.id}_energy_own_used`]);
+      want.push([p.id, "export", `${e}_${p.id}_energy_export`]);
+      for (const src of shared) want.push([p.id, `shared:${src.id}`, `${e}_${p.id}_energy_shared_${src.id}`]);
+    }
+    for (const src of sources) want.push([src.id, "feed_in", `${e}_${src.id}_energy_feed_in`]);
+    const calls = want.map(async ([owner, what, uid]) => {
+      const sid = ent[uid];
+      if (!sid) return [owner, what, 0];
+      try {
+        const r = await this._hass.callWS({ type: "recorder/statistic_during_period", statistic_id: sid, calendar: { period }, types: ["change"] });
+        return [owner, what, r?.change ?? 0];
+      } catch (err) {
+        return [owner, what, 0];
+      }
+    });
+    const rows = await Promise.all(calls);
+    const P = {};
+    const S = {};
+    for (const [owner, what, v] of rows) {
+      if (what === "feed_in") {
+        S[owner] = { feed_in: v };
+        continue;
+      }
+      P[owner] = P[owner] || { grid: 0, own: 0, export: 0, shared: {} };
+      if (what.startsWith("shared:")) P[owner].shared[what.slice(7)] = v;
+      else P[owner][what] = v;
+    }
+    if (this._period === period) {
+      this._stats = { period, data: { P, S } };
+      this._renderFlow();
+    }
+  }
+
+  _fmt(v, unit) {
+    if (v === null || v === undefined) return "—";
+    if (unit === "W") return fmtW(v);
+    return `${(Math.round(v * 100) / 100).toLocaleString(this._hass.locale?.language || "de", { maximumFractionDigits: 2 })} kWh`;
+  }
+
+  _renderFlow() {
+    const el = this.shadowRoot.getElementById("flow");
+    if (!el) return;
+    const periods = [["now", "periodNow"], ["day", "periodDay"], ["month", "periodMonth"], ["year", "periodYear"]];
+    const seg = `<div class="seg" role="group" aria-label="Zeitraum">${periods
+      .map(([k, l]) => `<button data-period="${k}" class="${this._period === k ? "on" : ""}">${esc(this.t(l))}</button>`).join("")}</div>`;
+    const d = this._flowData();
+    let body;
+    if (d === undefined) {
+      body = `<div class="sankey"><p class="muted">…</p></div>`;
+      this._loadStats();
+    } else if (d === null) {
+      body = `<div class="sankey"><p class="muted">${esc(this._errText(this._live.error || "not_calculated"))}</p></div>`;
+    } else {
+      body = this._sankeyHTML(d);
+    }
+    el.innerHTML = `<div class="flowview"><div class="row"><h2>${esc(this.t("viewFlow"))}</h2>${seg}</div>${body}</div>`;
+    el.querySelectorAll("[data-period]").forEach((b) =>
+      b.addEventListener("click", () => {
+        this._period = b.dataset.period;
+        this._stats = null;
+        this._renderFlow();
+      }));
+  }
+
+  _sankeyHTML(d) {
+    const { unit, P, S, parties, shared } = d;
+    const name = (id) => this._node(id)?.title || id;
+    const left = [];
+    const right = [];
+    const links = [];
+    const feedId = "__feed__";
+    let feedTotal = 0;
+    for (const src of shared) {
+      for (const p of parties) {
+        const v = P[p.id]?.shared?.[src.id] || 0;
+        if (v > 0) links.push([src.id, p.id, v, "sh"]);
+      }
+      const f = S[src.id]?.feed_in || 0;
+      if (f > 0) { links.push([src.id, feedId, f, "sh"]); feedTotal += f; }
+    }
+    for (const p of parties) {
+      const g = P[p.id]?.grid || 0;
+      if (g > 0) links.push(["__grid__", p.id, g, "gr"]);
+    }
+    for (const p of parties) {
+      const own = P[p.id]?.own || 0;
+      const ex = P[p.id]?.export || 0;
+      if (own > 0) links.push([`own:${p.id}`, p.id, own, "own"]);
+      if (ex > 0) { links.push([`own:${p.id}`, feedId, ex, "own"]); feedTotal += ex; }
+    }
+    const sum = (id, side) => links.filter((l) => (side ? l[1] : l[0]) === id).reduce((a, l) => a + l[2], 0);
+    for (const src of shared) if (sum(src.id, 0) > 0) left.push([src.id, src.title, "sh"]);
+    if (sum("__grid__", 0) > 0) left.push(["__grid__", this.t("grid"), "gr"]);
+    for (const p of parties) if (sum(`own:${p.id}`, 0) > 0) left.push([`own:${p.id}`, this.t("ownSources", { name: p.title }), "own"]);
+    for (const p of parties) if (sum(p.id, 1) > 0) right.push([p.id, p.title, "p"]);
+    if (feedTotal > 0) right.push([feedId, this.t("feedInNode"), "feed"]);
+    if (!links.length) return `<div class="sankey"><p class="muted">${esc(this.t("noStats"))}</p></div>`;
+
+    const W = 1000, H = 440, top = 20, gap = 22, nodeW = 18, x0 = 250, x1 = W - 250;
+    const totL = left.reduce((a, n) => a + sum(n[0], 0), 0);
+    const totR = right.reduce((a, n) => a + sum(n[0], 1), 0);
+    const k = (H - gap * Math.max(left.length, right.length, 1)) / Math.max(totL, totR, 1e-9);
+    const place = (list, side) => {
+      let y = top;
+      const pos = {};
+      for (const [id] of list) {
+        const h = Math.max(2, sum(id, side) * k);
+        pos[id] = { y, h, off: 0 };
+        y += h + gap;
+      }
+      return pos;
+    };
+    const L = place(left, 0);
+    const R = place(right, 1);
+    const color = { sh: "#1D9E75", gr: "#8A9893", own: "#BA7517", p: "#534AB7", feed: "#5DCAA5" };
+    let paths = "";
+    let flows = "";
+    for (const [a, b, v, c] of links) {
+      if (!L[a] || !R[b]) continue;
+      const h = Math.max(1, v * k);
+      const ya = L[a].y + L[a].off, yb = R[b].y + R[b].off;
+      L[a].off += h; R[b].off += h;
+      const xm = (x0 + x1) / 2;
+      paths += `<path d="M${x0} ${ya}C${xm} ${ya},${xm} ${yb},${x1} ${yb}L${x1} ${yb + h}C${xm} ${yb + h},${xm} ${ya + h},${x0} ${ya + h}Z" fill="${color[c]}" fill-opacity="0.32"><title>${esc(this._fmt(v, unit))}</title></path>`;
+      if (unit === "W") flows += `<path class="sk-flow" d="M${x0} ${ya + h / 2}C${xm} ${ya + h / 2},${xm} ${yb + h / 2},${x1} ${yb + h / 2}" fill="none" stroke="${color[c]}" stroke-width="2" stroke-dasharray="10 14"/>`;
+    }
+    let nodesSvg = "";
+    for (const [id, label, c] of left) {
+      const p = L[id];
+      nodesSvg += `<rect x="${x0 - nodeW}" y="${p.y}" width="${nodeW}" height="${p.h}" rx="3" fill="${color[c]}"/>
+        <text x="${x0 - nodeW - 10}" y="${p.y + p.h / 2 - 2}" text-anchor="end" font-size="15" font-weight="500">${esc(label)}</text>
+        <text class="q" x="${x0 - nodeW - 10}" y="${p.y + p.h / 2 + 16}" text-anchor="end" font-size="13">${esc(this._fmt(sum(id, 0), unit))}</text>`;
+    }
+    for (const [id, label, c] of right) {
+      const p = R[id];
+      nodesSvg += `<rect x="${x1}" y="${p.y}" width="${nodeW}" height="${p.h}" rx="3" fill="${color[c]}"/>
+        <text x="${x1 + nodeW + 10}" y="${p.y + p.h / 2 - 2}" font-size="15" font-weight="500">${esc(label)}</text>
+        <text class="q" x="${x1 + nodeW + 10}" y="${p.y + p.h / 2 + 16}" font-size="13">${esc(this._fmt(sum(id, 1), unit))}</text>`;
+    }
+    const hTot = Math.max(...Object.values(L).map((p) => p.y + p.h), ...Object.values(R).map((p) => p.y + p.h)) + top;
+    const consumption = parties.reduce((a, p) => a + sum(p.id, 1), 0);
+    const gridTot = sum("__grid__", 0);
+    const selfPct = consumption > 0 ? Math.round(((consumption - gridTot) / consumption) * 100) : 0;
+    const bal = d.balance;
+    const kpi = `<div class="kpis">
+      <div class="kpi"><span class="muted">${esc(this.t("selfSupply"))}</span><b>${selfPct} %</b></div>
+      <div class="kpi"><span class="muted">${esc(this.t("feedInNode"))}</span><b>${esc(this._fmt(feedTotal, unit))}</b></div>
+      <div class="kpi"><span class="muted">${esc(this.t("consumption"))}</span><b>${esc(this._fmt(consumption, unit))}</b></div></div>
+      ${bal !== null && bal !== undefined ? `<div class="status"><span class="chip ${Math.abs(bal) < 20 ? "" : "warn"}">${esc(this.t(Math.abs(bal) < 20 ? "balanceOk" : "balanceOff"))} · ${fmtW(bal)}</span></div>` : ""}`;
+    return `<div class="sankey"><svg viewBox="0 0 ${W} ${hTot}" width="100%" role="img" aria-label="${esc(this.t("viewFlow"))}">${paths}${flows}${nodesSvg}</svg></div>${kpi}`;
   }
 
   // ---------- wizard ----------

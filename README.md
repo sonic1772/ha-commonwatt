@@ -53,7 +53,7 @@ CommonWatt is not yet part of the default Marketplace list, so add it by link:
 3. *Settings → Devices & services → Add integration → CommonWatt*, give the building a name.
 4. Open **CommonWatt** in the sidebar. A wizard walks you through the grid connection, the units, PV systems and batteries and the distribution, with live values from your meters at every step.
 
-Afterwards the sidebar entry shows the meter tree with live values. Tap any box to change it; the side panel previews the new distribution before you save. (Meters, parties and sources can also be edited as sub entries on the integration page.)
+Afterwards the sidebar entry shows the meter tree with live values and animated power flow. A second view, **Who gets what**, shows a Sankey diagram from the sources to the units – live, or for today, this month and this year. Tap any box to change it; the side panel previews the new distribution before you save. (Meters, parties and sources can also be edited as sub entries on the integration page.)
 
 Requires Home Assistant 2025.6 or newer. Brand images are shown from Home Assistant 2026.3.
 
@@ -68,6 +68,16 @@ Per building: grid power, grid import and export, balance error (should stay nea
 ### Matching the real meters
 
 If the grid meter has import and export counters configured, CommonWatt compares its booked energy with them every 5 minutes and splits the difference like the bookings, so the totals per party add up to what the grid meter shows. Time without values (an outage, a restart) is filled the same way and reported as *estimated energy*.
+
+### Dashboard card
+
+CommonWatt brings its own card. Add it from the card picker (search for *CommonWatt*) or in YAML:
+
+```yaml
+type: custom:commonwatt-flow-card
+# entry_id: <optional, first building if left out>
+# title: <optional>
+```
 
 ### Database friendly
 
@@ -92,7 +102,7 @@ Grid ── Main meter (bidirectional)
 2. **Energy** – kWh per party matching the real meter readings, spike filter, outage handling
 3. **Batteries** – origin bookkeeping and mixed price of stored energy
 4. **Prices** – grid price per party (fixed, time-of-use, entity), price history, costs
-5. **Card & monitoring** – live flow diagram and Sankey card, meter health sensors, built-in notifications (pick your phone in the panel, tick what to be told about: meter offline, balance off, …) and Repairs entries
+5. **Monitoring** – meter health sensors, built-in notifications (pick your phone in the panel, tick what to be told about: meter offline, balance off, …) and Repairs entries
 
 ## Disclaimer
 

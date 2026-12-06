@@ -128,3 +128,20 @@ async def test_apply_rejects_dangling_reference(hass: HomeAssistant, hass_ws_cli
     assert not msg["success"]
     assert msg["error"]["code"] == "unknown_meter"
     assert len(entry.subentries) == 1
+
+
+async def test_dashboard_users_can_read_but_not_edit(
+    hass: HomeAssistant, hass_ws_client, hass_read_only_access_token
+) -> None:
+    entry = await _setup(hass)
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    await client.send_json_auto_id({"type": "commonwatt/list"})
+    msg = await client.receive_json()
+    assert msg["success"]
+    assert any(uid.endswith("_grid_power") for uid in msg["result"][0]["entities"])
+    await client.send_json_auto_id(
+        {"type": "commonwatt/apply", "entry_id": entry.entry_id, "nodes": []}
+    )
+    msg = await client.receive_json()
+    assert not msg["success"]
+    assert msg["error"]["code"] == "unauthorized"

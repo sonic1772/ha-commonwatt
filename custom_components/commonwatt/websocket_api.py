@@ -11,7 +11,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigSubentry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import (
@@ -108,8 +108,13 @@ def _result_payload(data: CommonWattData | None) -> dict[str, Any]:
     return {"result": result, "missing": data.missing, "error": data.error}
 
 
-def _entry_payload(entry: ConfigEntry) -> dict[str, Any]:
+def _entry_payload(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     coordinator = entry.runtime_data if entry.state is ConfigEntryState.LOADED else None
+    registry = er.async_get(hass)
+    entities = {
+        e.unique_id: e.entity_id
+        for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+    }
     return {
         "entry_id": entry.entry_id,
         "title": entry.title,
@@ -118,6 +123,7 @@ def _entry_payload(entry: ConfigEntry) -> dict[str, Any]:
         },
         "nodes": nodes_from_entry(entry),
         "live": _result_payload(coordinator.data if coordinator else None),
+        "entities": entities,
     }
 
 
@@ -127,18 +133,20 @@ def _get_entry(hass: HomeAssistant, entry_id: str) -> ConfigEntry | None:
 
 
 @websocket_api.websocket_command({vol.Required("type"): "commonwatt/list"})
-@websocket_api.require_admin
 @callback
 def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
-    """All buildings with their configuration and the latest result."""
+    """All buildings with their configuration and the latest result.
+
+    Readable by every user so the dashboard card works for non-admins;
+    preview and apply stay admin-only.
+    """
     entries = hass.config_entries.async_entries(DOMAIN)
-    connection.send_result(msg["id"], [_entry_payload(e) for e in entries])
+    connection.send_result(msg["id"], [_entry_payload(hass, e) for e in entries])
 
 
 @websocket_api.websocket_command(
     {vol.Required("type"): "commonwatt/subscribe", vol.Required("entry_id"): str}
 )
-@websocket_api.require_admin
 @callback
 def ws_subscribe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
@@ -157,7 +165,7 @@ def ws_subscribe(
     def push() -> None:
         entry = _get_entry(hass, entry_id)
         if entry is not None:
-            connection.send_message(websocket_api.event_message(msg["id"], _entry_payload(entry)))
+            connection.send_message(websocket_api.event_message(msg["id"], _entry_payload(hass, entry)))
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(
         hass, signal_update(entry_id), push

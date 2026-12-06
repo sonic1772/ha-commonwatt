@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from homeassistant.components.frontend import DATA_PANELS
+from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL, DATA_PANELS
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -28,6 +28,9 @@ async def test_panel_registered_and_script_served(hass: HomeAssistant, hass_clie
     resp = await client.get("/commonwatt_static/commonwatt-panel.js")
     assert resp.status == 200
     assert "customElements.define" in await resp.text()
+    resp = await client.get("/commonwatt_static/commonwatt-card.js")
+    assert resp.status == 200
+    assert any("commonwatt-card.js" in u for u in hass.data[DATA_EXTRA_MODULE_URL].urls)
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert "commonwatt" not in hass.data[DATA_PANELS]

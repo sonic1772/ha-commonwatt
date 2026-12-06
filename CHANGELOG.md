@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
+- Flow in the meter tree: animated bars on every connection show how much power comes from the grid, shared sources and own sources, thicker for more power.
+- Second panel view **Who gets what**: a Sankey diagram from sources to units and feed-in, live or for today, this month and this year (from the kWh statistics), with self-supply, feed-in and consumption.
+- Dashboard card `custom:commonwatt-flow-card`, registered automatically: the building in the middle, sources on the left, units on the right, animated lines and a bar per unit.
 - Energy (kWh) per party: consumption, from grid, from own sources, from shared sources and from each shared source, own surplus fed in. Per source: production and fed in. Per building: grid import, grid export and estimated energy. All `total_increasing`, ready for the Energy dashboard.
 - Reconciliation with the grid meter: every 5 minutes the booked grid import and export are aligned with the meter's counters; the difference is split like the bookings.
 - Outages and restarts: missing time is filled from the meter counters at the next reconciliation and counted as estimated energy.
@@ -21,6 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - WebSocket API for the panel (`commonwatt/list`, `subscribe`, `preview`, `apply`).
 
 ### Changed
+- `commonwatt/list` and `commonwatt/subscribe` are readable by all users so the dashboard card works for non-admins; preview and apply stay admin-only.
 - Missing sensor values no longer count as a failed update; the sensors become unavailable and the panel names the missing entities.
 
 ## [0.1.0] - 2026-12-06
