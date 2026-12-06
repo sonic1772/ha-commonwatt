@@ -1,15 +1,23 @@
-"""Coordinator: reads the configured entities on a fixed tick and runs the engine."""
+"""Coordinator: reads the configured entities on a fixed tick and runs the engine.
+
+The configuration is handled as a flat list of *nodes*
+(``{"id", "type", "title", "data"}``), one per config sub entry. The same
+functions turn a draft node list from the panel into a preview, so the editor
+can show live results before anything is saved.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import timedelta
 import logging
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfPower
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import (
     CONF_EXPORT_ENERGY,
@@ -58,35 +66,48 @@ _POWER_FACTORS = {
 }
 
 
-def build_topology(entry: ConfigEntry) -> Topology:
-    """Translate the config entry and its subentries into an engine topology."""
+def signal_update(entry_id: str) -> str:
+    """Dispatcher signal sent after every calculation of a building."""
+    return f"{DOMAIN}_update_{entry_id}"
+
+
+def nodes_from_entry(entry: ConfigEntry) -> list[dict[str, Any]]:
+    """The building's configuration as a node list."""
+    return [
+        {"id": sub_id, "type": sub.subentry_type, "title": sub.title, "data": dict(sub.data)}
+        for sub_id, sub in entry.subentries.items()
+    ]
+
+
+def build_topology(nodes: list[dict[str, Any]]) -> Topology:
+    """Translate a node list into an engine topology."""
     meters: list[Meter] = []
     parties: list[Party] = []
     sources: list[Source] = []
-    for sub_id, sub in entry.subentries.items():
-        data = sub.data
-        if sub.subentry_type == SUBENTRY_METER:
+    for node in nodes:
+        data = node["data"]
+        if node["type"] == SUBENTRY_METER:
             parent = data.get(CONF_PARENT)
             meters.append(
                 Meter(
-                    id=sub_id,
-                    name=sub.title,
+                    id=node["id"],
+                    name=node["title"],
                     kind=MeterKind(data[CONF_KIND]),
                     parent_id=None if parent in (None, NO_PARENT) else parent,
                 )
             )
-        elif sub.subentry_type == SUBENTRY_PARTY:
-            parties.append(Party(id=sub_id, name=sub.title, meter_id=data[CONF_METER]))
-        elif sub.subentry_type == SUBENTRY_SOURCE:
+        elif node["type"] == SUBENTRY_PARTY:
+            parties.append(Party(id=node["id"], name=node["title"], meter_id=data[CONF_METER]))
+        elif node["type"] == SUBENTRY_SOURCE:
             sources.append(
                 Source(
-                    id=sub_id,
-                    name=sub.title,
+                    id=node["id"],
+                    name=node["title"],
                     meter_id=data[CONF_METER],
                     ownership=Ownership(data[CONF_OWNERSHIP]),
                     owner_id=data.get(CONF_OWNER),
                     rule=Rule(data.get(CONF_RULE, Rule.FIXED_SURPLUS)),
-                    shares={k: float(v) for k, v in data.get(CONF_SHARES, {}).items()},
+                    shares={k: float(v) for k, v in (data.get(CONF_SHARES) or {}).items()},
                 )
             )
     return Topology(tuple(meters), tuple(parties), tuple(sources))
@@ -103,10 +124,104 @@ class _Direction:
 
 @dataclass
 class CommonWattData:
-    """What the sensors read after each tick."""
+    """Outcome of one calculation tick."""
 
     result: Result | None = None
     missing: list[str] = field(default_factory=list)
+    error: str | None = None
+
+
+class InputReader:
+    """Reads power values for a node list from the state machine."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Set up the reader."""
+        self.hass = hass
+        self._directions: dict[str, _Direction] = {}
+
+    def power(self, entity_id: str | None) -> float | None:
+        """Power of an entity in W, or None when it has no usable value."""
+        if not entity_id:
+            return None
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            return None
+        try:
+            value = float(state.state)
+        except ValueError:
+            return None
+        unit = state.attributes.get("unit_of_measurement", UnitOfPower.WATT)
+        return value * _POWER_FACTORS.get(unit, 1.0)
+
+    def _number(self, entity_id: str | None) -> float | None:
+        if not entity_id:
+            return None
+        state = self.hass.states.get(entity_id)
+        if state is None:
+            return None
+        try:
+            return float(state.state)
+        except ValueError:
+            return None
+
+    def grid_sign(self, node_id: str, data: dict[str, Any], *, remember: bool = True) -> float:
+        """Direction of an unsigned grid meter from its energy counters."""
+        direction = self._directions.get(node_id, _Direction())
+        if not remember:
+            return direction.sign
+        imp = self._number(data.get(CONF_IMPORT_ENERGY))
+        exp = self._number(data.get(CONF_EXPORT_ENERGY))
+        if imp is not None and direction.import_value is not None and imp > direction.import_value:
+            direction.sign = 1.0
+        if exp is not None and direction.export_value is not None and exp > direction.export_value:
+            direction.sign = -1.0
+        if imp is not None:
+            direction.import_value = imp
+        if exp is not None:
+            direction.export_value = exp
+        self._directions[node_id] = direction
+        return direction.sign
+
+    def read(
+        self, nodes: list[dict[str, Any]], *, remember: bool = True
+    ) -> tuple[dict[str, float], dict[str, float], list[str]]:
+        """Meter and source power for all nodes, plus entities without a value."""
+        meter_power: dict[str, float] = {}
+        source_power: dict[str, float] = {}
+        missing: list[str] = []
+        for node in nodes:
+            data = node["data"]
+            if node["type"] == SUBENTRY_METER:
+                if data.get(CONF_KIND) == MeterKind.VIRTUAL:
+                    continue
+                value = self.power(data.get(CONF_POWER_ENTITY))
+                if value is None:
+                    missing.append(data.get(CONF_POWER_ENTITY) or node["title"])
+                    continue
+                if data.get(CONF_POWER_MODE) == POWER_MODE_UNSIGNED:
+                    value = abs(value) * self.grid_sign(node["id"], data, remember=remember)
+                if data.get(CONF_INVERT):
+                    value = -value
+                meter_power[node["id"]] = value
+            elif node["type"] == SUBENTRY_SOURCE:
+                value = self.power(data.get(CONF_POWER_ENTITY))
+                if value is None:
+                    missing.append(data.get(CONF_POWER_ENTITY) or node["title"])
+                    continue
+                source_power[node["id"]] = -value if data.get(CONF_INVERT) else value
+        return meter_power, source_power, missing
+
+    def evaluate(self, nodes: list[dict[str, Any]], *, remember: bool = True) -> CommonWattData:
+        """Validate and calculate a node list against the current states."""
+        try:
+            topology = build_topology(nodes)
+            validate(topology)
+        except (TopologyError, KeyError, ValueError) as err:
+            return CommonWattData(error=str(err) or type(err).__name__)
+        meter_power, source_power, missing = self.read(nodes, remember=remember)
+        if missing:
+            return CommonWattData(missing=missing)
+        return CommonWattData(result=calculate(topology, meter_power, source_power))
 
 
 class CommonWattCoordinator(DataUpdateCoordinator[CommonWattData]):
@@ -125,81 +240,17 @@ class CommonWattCoordinator(DataUpdateCoordinator[CommonWattData]):
             update_interval=timedelta(seconds=interval),
             always_update=True,
         )
-        self.topology = build_topology(entry)
-        self.topology_error: str | None = None
+        self.nodes = nodes_from_entry(entry)
         try:
-            validate(self.topology)
-        except TopologyError as err:
-            self.topology_error = str(err)
-        self._directions: dict[str, _Direction] = {}
+            self.topology = build_topology(self.nodes)
+        except (KeyError, ValueError):
+            self.topology = Topology((), (), ())
+        self.reader = InputReader(hass)
+        self._unsub_signal = self.async_add_listener(self._notify)
 
-    def _read_power(self, entity_id: str) -> float | None:
-        state = self.hass.states.get(entity_id)
-        if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-            return None
-        try:
-            value = float(state.state)
-        except ValueError:
-            return None
-        unit = state.attributes.get("unit_of_measurement", UnitOfPower.WATT)
-        return value * _POWER_FACTORS.get(unit, 1.0)
-
-    def _read_float(self, entity_id: str | None) -> float | None:
-        if not entity_id:
-            return None
-        state = self.hass.states.get(entity_id)
-        if state is None:
-            return None
-        try:
-            return float(state.state)
-        except ValueError:
-            return None
-
-    def _grid_sign(self, sub_id: str, data: dict) -> float:
-        """Direction of an unsigned grid meter from its energy counters."""
-        direction = self._directions.setdefault(sub_id, _Direction())
-        imp = self._read_float(data.get(CONF_IMPORT_ENERGY))
-        exp = self._read_float(data.get(CONF_EXPORT_ENERGY))
-        if imp is not None and direction.import_value is not None and imp > direction.import_value:
-            direction.sign = 1.0
-        if exp is not None and direction.export_value is not None and exp > direction.export_value:
-            direction.sign = -1.0
-        if imp is not None:
-            direction.import_value = imp
-        if exp is not None:
-            direction.export_value = exp
-        return direction.sign
+    @callback
+    def _notify(self) -> None:
+        async_dispatcher_send(self.hass, signal_update(self.config_entry.entry_id))
 
     async def _async_update_data(self) -> CommonWattData:
-        if self.topology_error:
-            raise UpdateFailed(f"Invalid topology: {self.topology_error}")
-
-        meter_power: dict[str, float] = {}
-        source_power: dict[str, float] = {}
-        missing: list[str] = []
-
-        for sub_id, sub in self.config_entry.subentries.items():
-            data = sub.data
-            if sub.subentry_type == SUBENTRY_METER:
-                if data[CONF_KIND] == MeterKind.VIRTUAL:
-                    continue
-                value = self._read_power(data[CONF_POWER_ENTITY])
-                if value is None:
-                    missing.append(data[CONF_POWER_ENTITY])
-                    continue
-                if data.get(CONF_POWER_MODE) == POWER_MODE_UNSIGNED:
-                    value = abs(value) * self._grid_sign(sub_id, data)
-                if data.get(CONF_INVERT):
-                    value = -value
-                meter_power[sub_id] = value
-            elif sub.subentry_type == SUBENTRY_SOURCE:
-                value = self._read_power(data[CONF_POWER_ENTITY])
-                if value is None:
-                    missing.append(data[CONF_POWER_ENTITY])
-                    continue
-                source_power[sub_id] = -value if data.get(CONF_INVERT) else value
-
-        if missing:
-            raise UpdateFailed(f"No value from: {', '.join(missing)}")
-
-        return CommonWattData(result=calculate(self.topology, meter_power, source_power))
+        return self.reader.evaluate(self.nodes)

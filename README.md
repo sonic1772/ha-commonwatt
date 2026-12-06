@@ -11,7 +11,7 @@
 
 CommonWatt monitors your electricity meters, calculates the energy balance of a building and splits the current power flow fairly between households: a main flat and a granny flat, a multi-family house, a landlord and tenants. Shared PV is distributed by a key you choose, private PV and batteries only supply their owner, and the grid fills the gap.
 
-> **Status: early development (Phase 1).** Power (W) distribution works. Energy (kWh), prices, meter monitoring and the flow-diagram card follow in the next phases.
+> **Status: early development.** Power (W) distribution and the graphical editor work. Energy (kWh), prices, meter monitoring and the flow-diagram card follow in the next phases.
 
 ## How it works
 
@@ -47,7 +47,9 @@ CommonWatt is not yet part of the default Marketplace list, so add it by link:
    **Older versions with HACS:** HACS → three-dot menu → *Custom repositories* → add `https://github.com/sonic1772/ha-commonwatt` as type *Integration*.
 2. Install **CommonWatt** and restart Home Assistant.
 3. *Settings → Devices & services → Add integration → CommonWatt*, give the building a name.
-4. On the integration page add, in this order: **meters** (start with the grid meter), **parties**, **sources**.
+4. Open **CommonWatt** in the sidebar. A wizard walks you through the grid connection, the units, PV systems and batteries and the distribution, with live values from your meters at every step.
+
+Afterwards the sidebar entry shows the meter tree with live values. Tap any box to change it; the side panel previews the new distribution before you save. (Meters, parties and sources can also be edited as sub entries on the integration page.)
 
 Requires Home Assistant 2025.6 or newer. Brand images are shown from Home Assistant 2026.3.
 

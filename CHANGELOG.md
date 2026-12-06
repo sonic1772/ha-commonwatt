@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
+### Added
+- Graphical editor as its own sidebar entry **CommonWatt**: the meter tree with live values in every box, a bar per unit showing where its power comes from, and a side panel to edit an element with live sensor values and a preview of the distribution before saving.
+- Setup wizard for new buildings: grid connection, units, generation and batteries, distribution, check, with a live preview of the result.
+- In the editor, a unit is a meter and a party in one; where a source is connected decides whether it is private or shared.
+- WebSocket API for the panel (`commonwatt/list`, `subscribe`, `preview`, `apply`).
+
+### Changed
+- Missing sensor values no longer count as a failed update; the sensors become unavailable and the panel names the missing entities.
+
 ## [0.1.0] - 2026-12-06
 
 First public preview (Phase 1: core).
@@ -18,5 +29,6 @@ First public preview (Phase 1: core).
 - German and English user interface, brand images for Home Assistant 2026.3+.
 - CI with hassfest, HACS validation and tests against Home Assistant.
 
-[Unreleased]: https://github.com/sonic1772/ha-commonwatt/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/sonic1772/ha-commonwatt/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/sonic1772/ha-commonwatt/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/sonic1772/ha-commonwatt/releases/tag/v0.1.0
