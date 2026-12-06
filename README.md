@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/assets/commonwatt-logo.svg" alt="CommonWatt" width="420">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/commonwatt-logo-dark.png">
+    <img src="docs/assets/commonwatt-logo.png" alt="CommonWatt" width="420">
+  </picture>
 </p>
 
 # CommonWatt
