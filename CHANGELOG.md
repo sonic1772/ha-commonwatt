@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 - Flow in the meter tree: smooth curved connections with a strand per origin (grid, shared sources, own sources), thicker for more power, with pulses in the direction of flow. Shared PV runs as one continuous strand from the source into each unit it supplies.
 - Second panel view **Who gets what**: a Sankey diagram from sources to units and feed-in, live or for today, this month and this year (from the kWh statistics), with self-supply, feed-in and consumption.
+- Type icons (grid connection, meter, unit, calculated unit, PV, battery, other) on the tree cards and in the dashboard card.
 - Dashboard card `custom:commonwatt-flow-card`, registered automatically: the building in the middle, sources on the left, units on the right, animated lines and a bar per unit.
 - Energy (kWh) per party: consumption, from grid, from own sources, from shared sources and from each shared source, own surplus fed in. Per source: production and fed in. Per building: grid import, grid export and estimated energy. All `total_increasing`, ready for the Energy dashboard.
 - Reconciliation with the grid meter: every 5 minutes the booked grid import and export are aligned with the meter's counters; the difference is split like the bookings.
