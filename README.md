@@ -92,7 +92,7 @@ Grid ── Main meter (bidirectional)
 2. **Energy** – kWh per party matching the real meter readings, spike filter, outage handling
 3. **Batteries** – origin bookkeeping and mixed price of stored energy
 4. **Prices** – grid price per party (fixed, time-of-use, entity), price history, costs
-5. **Card & monitoring** – live flow diagram and Sankey card, meter health sensors
+5. **Card & monitoring** – live flow diagram and Sankey card, meter health sensors, built-in notifications (pick your phone in the panel, tick what to be told about: meter offline, balance off, …) and Repairs entries
 
 ## Disclaimer
 
