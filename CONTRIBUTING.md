@@ -27,7 +27,7 @@ A breaking change gets a `!` after the type (`feat!: …`) and a `BREAKING CHANG
 1. Move the entries under `## [Unreleased]` in `CHANGELOG.md` to a new version section with today's date and update the links at the bottom.
 2. Set the same version in `custom_components/commonwatt/manifest.json`.
 3. Commit: `chore: release vX.Y.Z`.
-4. Tag and push: `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin main vX.Y.Z`.
+4. Push to `main`, then either run **Actions → Release → Run workflow** (tags the current `main` with the manifest version) or push a tag `vX.Y.Z` yourself.
 
 The *Release* workflow checks that the tag matches the manifest version and publishes a GitHub release with the changelog section as release notes. HACS offers the new version to users from that release.
 
