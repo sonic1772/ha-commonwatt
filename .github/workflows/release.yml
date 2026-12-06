@@ -50,7 +50,5 @@ jobs:
             echo "::error::Release v$VERSION already exists - bump the version first"
             exit 1
           fi
-          prerelease=""
-          case "$VERSION" in 0.*) prerelease="--prerelease";; esac
           gh release create "v$VERSION" --target "$GITHUB_SHA" \
-            --title "v$VERSION" --notes-file notes.md $prerelease
+            --title "v$VERSION" --notes-file notes.md

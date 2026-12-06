@@ -38,7 +38,10 @@ Every tick (default 5 s) CommonWatt calculates, in this order:
 
 ## Installation
 
-1. HACS → three-dot menu → *Custom repositories* → add `https://github.com/sonic1772/ha-commonwatt` as type *Integration*.
+CommonWatt is not yet part of the default Marketplace list, so add it by link:
+
+1. **Home Assistant 2026.11+:** *Settings → Marketplace → Add from link*, enter `sonic1772/ha-commonwatt`.
+   **Older versions with HACS:** HACS → three-dot menu → *Custom repositories* → add `https://github.com/sonic1772/ha-commonwatt` as type *Integration*.
 2. Install **CommonWatt** and restart Home Assistant.
 3. *Settings → Devices & services → Add integration → CommonWatt*, give the building a name.
 4. On the integration page add, in this order: **meters** (start with the grid meter), **parties**, **sources**.
