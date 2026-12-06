@@ -11,7 +11,11 @@
 
 CommonWatt monitors your electricity meters, calculates the energy balance of a building and splits the current power flow fairly between households: a main flat and a granny flat, a multi-family house, a landlord and tenants. Shared PV is distributed by a key you choose, private PV and batteries only supply their owner, and the grid fills the gap.
 
-> **Status: early development.** Power (W) distribution and the graphical editor work. Energy (kWh), prices, meter monitoring and the flow-diagram card follow in the next phases.
+> [!WARNING]
+> **Under development – do not use in production yet.**
+> CommonWatt has no tested release so far. What you install is a development snapshot that can change or break at any time, and its numbers are not yet verified against real meter readings. Try it only alongside your existing setup.
+
+Power (W) distribution and the graphical editor work. Energy (kWh), prices, meter monitoring and the flow-diagram card follow in the next phases.
 
 ## How it works
 
