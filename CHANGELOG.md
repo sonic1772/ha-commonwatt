@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- Energy (kWh) per party: consumption, from grid, from own sources, from shared sources and from each shared source, own surplus fed in. Per source: production and fed in. Per building: grid import, grid export and estimated energy. All `total_increasing`, ready for the Energy dashboard.
+- Reconciliation with the grid meter: every 5 minutes the booked grid import and export are aligned with the meter's counters; the difference is split like the bookings.
+- Outages and restarts: missing time is filled from the meter counters at the next reconciliation and counted as estimated energy.
+- Energy totals are stored and survive restarts and edits; they never decrease (a negative correction is taken off later bookings).
+- Power values above 100 kW are treated as transmission errors and skipped.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added

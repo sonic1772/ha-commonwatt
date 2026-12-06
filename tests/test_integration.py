@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.core import HomeAssistant
@@ -161,3 +163,41 @@ async def test_meter_validation_errors(hass: HomeAssistant) -> None:
         "power_entity": "sensor.x", "power_mode": "signed", "invert": False,
     })
     assert result["errors"] == {"parent": "parent_required"}
+
+
+async def test_energy_sensors_grow_and_survive_reload(hass: HomeAssistant, monkeypatch) -> None:
+    import custom_components.commonwatt.coordinator as coord
+
+    clock = {"t": 1_000_000.0}
+    monkeypatch.setattr(coord.time, "time", lambda: clock["t"])
+    hass.states.async_set("sensor.hz", "1000", W)
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Haus", data={"update_interval": 5},
+        subentries_data=[
+            ConfigSubentryData(
+                subentry_type="meter", title="Netz", unique_id=None,
+                data={"kind": "grid", "parent": "__none__", "power_entity": "sensor.hz",
+                      "power_mode": "signed", "invert": False},
+            ),
+        ],
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    for _ in range(720):  # one hour in 5 s steps at 1000 W
+        clock["t"] += 5
+        await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"{entry.entry_id}_energy_grid_import"
+    )
+    state = hass.states.get(entity_id)
+    assert float(state.state) == pytest.approx(1.0, abs=0.011)
+    assert state.attributes["state_class"] == "total_increasing"
+    assert state.attributes["unit_of_measurement"] == "kWh"
+
+    # totals are stored and restored across a reload
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.runtime_data.ledger.value("grid:import") == pytest.approx(1000, abs=1)

@@ -11,12 +11,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import timedelta
 import logging
+import time
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfPower
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import (
@@ -41,6 +43,7 @@ from .const import (
     SUBENTRY_PARTY,
     SUBENTRY_SOURCE,
 )
+from .energy import MAX_POWER_W, Ledger
 from .engine import (
     Meter,
     MeterKind,
@@ -58,6 +61,12 @@ from .engine import (
 _LOGGER = logging.getLogger(__name__)
 
 type CommonWattConfigEntry = ConfigEntry[CommonWattCoordinator]
+
+# seconds between two comparisons with the grid meter's counters
+RECONCILE_INTERVAL = 300
+STORAGE_VERSION = 1
+
+_ENERGY_FACTORS = {"Wh": 1.0, "kWh": 1000.0, "MWh": 1_000_000.0}
 
 _POWER_FACTORS = {
     UnitOfPower.WATT: 1.0,
@@ -151,7 +160,23 @@ class InputReader:
         except ValueError:
             return None
         unit = state.attributes.get("unit_of_measurement", UnitOfPower.WATT)
-        return value * _POWER_FACTORS.get(unit, 1.0)
+        watts = value * _POWER_FACTORS.get(unit, 1.0)
+        # an impossible value is a transmission error, not a measurement
+        return None if abs(watts) > MAX_POWER_W else watts
+
+    def energy_wh(self, entity_id: str | None) -> float | None:
+        """Meter counter in Wh, or None when it has no usable value."""
+        if not entity_id:
+            return None
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            return None
+        try:
+            value = float(state.state)
+        except ValueError:
+            return None
+        unit = state.attributes.get("unit_of_measurement", "kWh")
+        return value * _ENERGY_FACTORS.get(unit, 1000.0)
 
     def _number(self, entity_id: str | None) -> float | None:
         if not entity_id:
@@ -246,11 +271,49 @@ class CommonWattCoordinator(DataUpdateCoordinator[CommonWattData]):
         except (KeyError, ValueError):
             self.topology = Topology((), (), ())
         self.reader = InputReader(hass)
+        self.ledger = Ledger()
+        self._store: Store[dict[str, Any]] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
+        )
+        self._interval = interval
+        self._last_reconcile: float | None = None
         self._unsub_signal = self.async_add_listener(self._notify)
 
     @callback
     def _notify(self) -> None:
         async_dispatcher_send(self.hass, signal_update(self.config_entry.entry_id))
 
+    async def async_load(self) -> None:
+        """Restore the energy totals of the last run."""
+        self.ledger = Ledger.from_dict(await self._store.async_load())
+
+    async def async_save(self) -> None:
+        """Write the energy totals now (on unload)."""
+        await self._store.async_save(self.ledger.as_dict())
+
+    def _root_counters(self) -> tuple[float | None, float | None]:
+        root = next(
+            (
+                n for n in self.nodes
+                if n["type"] == SUBENTRY_METER
+                and n["data"].get(CONF_PARENT, NO_PARENT) in (None, NO_PARENT)
+            ),
+            None,
+        )
+        if root is None:
+            return None, None
+        data = root["data"]
+        return (
+            self.reader.energy_wh(data.get(CONF_IMPORT_ENERGY)),
+            self.reader.energy_wh(data.get(CONF_EXPORT_ENERGY)),
+        )
+
     async def _async_update_data(self) -> CommonWattData:
-        return self.reader.evaluate(self.nodes)
+        data = self.reader.evaluate(self.nodes)
+        now = time.time()
+        self.ledger.tick(now, data.result, max_gap=max(3 * self._interval, 30))
+        if self._last_reconcile is None or now - self._last_reconcile >= RECONCILE_INTERVAL:
+            self.ledger.reconcile(now, *self._root_counters())
+            self._last_reconcile = now
+        self._store.async_delay_save(self.ledger.as_dict, 60)
+        return data

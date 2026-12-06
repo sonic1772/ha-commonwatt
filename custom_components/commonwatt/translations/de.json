@@ -211,6 +211,39 @@
       },
       "feed_in": {
         "name": "Eingespeist"
+      },
+      "energy_grid_import": {
+        "name": "Netzbezug"
+      },
+      "energy_grid_export": {
+        "name": "Netzeinspeisung"
+      },
+      "energy_estimated": {
+        "name": "Geschätzte Energie"
+      },
+      "energy_consumption": {
+        "name": "Verbrauch (Energie)"
+      },
+      "energy_grid": {
+        "name": "Energie aus dem Netz"
+      },
+      "energy_own_used": {
+        "name": "Energie aus eigenen Quellen"
+      },
+      "energy_export": {
+        "name": "Eigener Überschuss eingespeist (Energie)"
+      },
+      "energy_shared_total": {
+        "name": "Energie aus gemeinsamen Quellen"
+      },
+      "energy_shared_source": {
+        "name": "Energie aus {source}"
+      },
+      "energy_production": {
+        "name": "Erzeugung (Energie)"
+      },
+      "energy_feed_in": {
+        "name": "Eingespeist (Energie)"
       }
     }
   }

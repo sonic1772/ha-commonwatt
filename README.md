@@ -15,7 +15,7 @@ CommonWatt monitors your electricity meters, calculates the energy balance of a 
 > **Under development – do not use in production yet.**
 > CommonWatt has no tested release so far. What you install is a development snapshot that can change or break at any time, and its numbers are not yet verified against real meter readings. Try it only alongside your existing setup.
 
-Power (W) distribution and the graphical editor work. Energy (kWh), prices, meter monitoring and the flow-diagram card follow in the next phases.
+Power (W) and energy (kWh) distribution and the graphical editor work. Prices, meter monitoring and the flow-diagram card follow in the next phases.
 
 ## How it works
 
@@ -59,9 +59,15 @@ Requires Home Assistant 2025.6 or newer. Brand images are shown from Home Assist
 
 ## Sensors
 
+Every value exists twice: as live power (W) and as energy (kWh, `total_increasing`, usable in the Energy dashboard).
+
 Per party: consumption, from grid, from shared sources, from each shared source, from own sources, own surplus fed in.
 Per source: production, fed in.
-Per building: grid power, balance error (should stay near 0 W; larger values point to a wrong tree or a missing meter).
+Per building: grid power, grid import and export, balance error (should stay near 0 W; larger values point to a wrong tree or a missing meter), estimated energy.
+
+### Matching the real meters
+
+If the grid meter has import and export counters configured, CommonWatt compares its booked energy with them every 5 minutes and splits the difference like the bookings, so the totals per party add up to what the grid meter shows. Time without values (an outage, a restart) is filled the same way and reported as *estimated energy*.
 
 ### Database friendly
 
