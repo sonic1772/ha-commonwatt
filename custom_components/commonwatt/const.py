@@ -28,6 +28,10 @@ CONF_POWER_MODE: Final = "power_mode"
 CONF_IMPORT_ENERGY: Final = "import_energy_entity"
 CONF_EXPORT_ENERGY: Final = "export_energy_entity"
 CONF_INVERT: Final = "invert"
+# highest plausible power of a meter or source in W; larger readings are
+# measurement errors (also used to judge jumps of energy counters)
+CONF_MAX_POWER: Final = "max_power"
+DEFAULT_MAX_POWER: Final = 100_000.0  # W, when nothing is configured
 
 POWER_MODE_SIGNED: Final = "signed"
 POWER_MODE_UNSIGNED: Final = "unsigned_direction"  # direction from energy counters
@@ -43,6 +47,9 @@ CONF_OWNERSHIP: Final = "ownership"
 CONF_OWNER: Final = "owner"
 CONF_RULE: Final = "rule"
 CONF_SHARES: Final = "shares"
+# optional energy counters of a source: what it delivered / drew
+CONF_PRODUCTION_ENERGY: Final = "production_energy_entity"
+CONF_CONSUMPTION_ENERGY: Final = "consumption_energy_entity"
 
 SOURCE_KIND_PV: Final = "pv"
 SOURCE_KIND_BATTERY: Final = "battery"

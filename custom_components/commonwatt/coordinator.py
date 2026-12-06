@@ -16,7 +16,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfPower
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CoreState, HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
@@ -25,17 +25,21 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from .const import (
     CONF_EXPORT_ENERGY,
     CONF_IMPORT_ENERGY,
+    CONF_CONSUMPTION_ENERGY,
     CONF_INVERT,
     CONF_KIND,
+    CONF_MAX_POWER,
     CONF_METER,
     CONF_OWNER,
     CONF_OWNERSHIP,
     CONF_PARENT,
     CONF_POWER_ENTITY,
     CONF_POWER_MODE,
+    CONF_PRODUCTION_ENERGY,
     CONF_RULE,
     CONF_SHARES,
     CONF_UPDATE_INTERVAL,
+    DEFAULT_MAX_POWER,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
     NO_PARENT,
@@ -44,7 +48,7 @@ from .const import (
     SUBENTRY_PARTY,
     SUBENTRY_SOURCE,
 )
-from .energy import MAX_POWER_W, Ledger
+from .energy import Ledger, SourceCounters
 from .engine import (
     Meter,
     MeterKind,
@@ -141,6 +145,19 @@ class CommonWattData:
     error: str | None = None
 
 
+# how long the last plausible value stands in for an implausible reading
+HOLD_SECONDS = 60
+
+
+def _limit(data: dict[str, Any]) -> float:
+    """Configured highest plausible power of a node in W."""
+    try:
+        value = float(data.get(CONF_MAX_POWER) or DEFAULT_MAX_POWER)
+    except (TypeError, ValueError):
+        return DEFAULT_MAX_POWER
+    return value if value > 0 else DEFAULT_MAX_POWER
+
+
 class InputReader:
     """Reads power values for a node list from the state machine."""
 
@@ -148,9 +165,25 @@ class InputReader:
         """Set up the reader."""
         self.hass = hass
         self._directions: dict[str, _Direction] = {}
+        # last plausible value per entity and when it was read
+        self._good: dict[str, tuple[float, float]] = {}
+        # implausible readings per entity since start
+        self.rejected: dict[str, int] = {}
 
-    def power(self, entity_id: str | None) -> float | None:
-        """Power of an entity in W, or None when it has no usable value."""
+    def power(
+        self,
+        entity_id: str | None,
+        limit: float = DEFAULT_MAX_POWER,
+        *,
+        remember: bool = True,
+    ) -> float | None:
+        """Power of an entity in W, or None when it has no usable value.
+
+        A reading above ``limit`` is a measurement or transmission error: it
+        is counted and the last plausible value is used for up to
+        ``HOLD_SECONDS``, so a single outlier neither books energy nor makes
+        the live values drop out.
+        """
         if not entity_id:
             return None
         state = self.hass.states.get(entity_id)
@@ -162,8 +195,17 @@ class InputReader:
             return None
         unit = state.attributes.get("unit_of_measurement", UnitOfPower.WATT)
         watts = value * _POWER_FACTORS.get(unit, 1.0)
-        # an impossible value is a transmission error, not a measurement
-        return None if abs(watts) > MAX_POWER_W else watts
+        now = time.monotonic()
+        if abs(watts) > limit:
+            if remember:
+                self.rejected[entity_id] = self.rejected.get(entity_id, 0) + 1
+            good = self._good.get(entity_id)
+            if good is not None and now - good[1] <= HOLD_SECONDS:
+                return good[0]
+            return None
+        if remember:
+            self._good[entity_id] = (watts, now)
+        return watts
 
     def energy_wh(self, entity_id: str | None) -> float | None:
         """Meter counter in Wh, or None when it has no usable value."""
@@ -220,7 +262,7 @@ class InputReader:
             if node["type"] == SUBENTRY_METER:
                 if data.get(CONF_KIND) == MeterKind.VIRTUAL:
                     continue
-                value = self.power(data.get(CONF_POWER_ENTITY))
+                value = self.power(data.get(CONF_POWER_ENTITY), _limit(data), remember=remember)
                 if value is None:
                     missing.append(data.get(CONF_POWER_ENTITY) or node["title"])
                     continue
@@ -230,7 +272,7 @@ class InputReader:
                     value = -value
                 meter_power[node["id"]] = value
             elif node["type"] == SUBENTRY_SOURCE:
-                value = self.power(data.get(CONF_POWER_ENTITY))
+                value = self.power(data.get(CONF_POWER_ENTITY), _limit(data), remember=remember)
                 if value is None:
                     missing.append(data.get(CONF_POWER_ENTITY) or node["title"])
                     continue
@@ -295,6 +337,31 @@ class CommonWattCoordinator(DataUpdateCoordinator[CommonWattData]):
         """Write the energy totals now (on unload)."""
         await self._store.async_save(self.ledger.as_dict())
 
+    def _source_counters(self) -> dict[str, SourceCounters]:
+        counters: dict[str, SourceCounters] = {}
+        for node in self.nodes:
+            if node["type"] != SUBENTRY_SOURCE:
+                continue
+            data = node["data"]
+            prod = self.reader.energy_wh(data.get(CONF_PRODUCTION_ENERGY))
+            cons = self.reader.energy_wh(data.get(CONF_CONSUMPTION_ENERGY))
+            if prod is None and cons is None:
+                continue
+            private = data.get(CONF_OWNERSHIP) != Ownership.SHARED
+            counters[node["id"]] = SourceCounters(
+                production_wh=prod,
+                consumption_wh=cons,
+                limit_w=_limit(data),
+                owner=data.get(CONF_OWNER) if private else None,
+            )
+        return counters
+
+    def _root_limit(self) -> float:
+        for n in self.nodes:
+            if n["type"] == SUBENTRY_METER and n["data"].get(CONF_PARENT, NO_PARENT) in (None, NO_PARENT):
+                return _limit(n["data"])
+        return DEFAULT_MAX_POWER
+
     def _root_counters(self) -> tuple[float | None, float | None]:
         root = next(
             (
@@ -317,7 +384,12 @@ class CommonWattCoordinator(DataUpdateCoordinator[CommonWattData]):
         now = time.time()
         self.ledger.tick(now, data.result, max_gap=max(3 * self._interval, 30))
         if self._last_reconcile is None or now - self._last_reconcile >= RECONCILE_INTERVAL:
-            self.ledger.reconcile(now, *self._root_counters())
+            self.ledger.reconcile(
+                now,
+                *self._root_counters(),
+                sources=self._source_counters(),
+                grid_limit_w=self._root_limit(),
+            )
             self._last_reconcile = now
         self._store.async_delay_save(self.ledger.as_dict, 60)
         self._report(data)
@@ -351,6 +423,9 @@ class CommonWattCoordinator(DataUpdateCoordinator[CommonWattData]):
         self._error = data.error
 
         missing = tuple(sorted(data.missing))
+        if missing and self.hass.state is not CoreState.running:
+            # during start-up other integrations are still loading their sensors
+            return
         if missing and not self._missing:
             _LOGGER.warning(
                 "%s: no usable value from %s, live values are unavailable",

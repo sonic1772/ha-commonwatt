@@ -38,4 +38,9 @@ async def async_get_config_entry_diagnostics(
         "missing": list(data.missing) if data else [],
         "result": asdict(data.result) if data and data.result else None,
         "ledger": coordinator.ledger.as_dict(),
+        # implausible readings since start: power per entity, counters per account
+        "rejected": {
+            "power": dict(coordinator.reader.rejected),
+            "counters": dict(coordinator.ledger.rejected),
+        },
     }

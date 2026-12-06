@@ -21,7 +21,10 @@ from homeassistant.helpers import selector
 from .const import (
     CONF_EXPORT_ENERGY,
     CONF_IMPORT_ENERGY,
+    CONF_CONSUMPTION_ENERGY,
     CONF_INVERT,
+    CONF_MAX_POWER,
+    CONF_PRODUCTION_ENERGY,
     CONF_KIND,
     CONF_MAX_INTERVAL,
     CONF_METER,
@@ -56,6 +59,11 @@ POWER_ENTITY = selector.EntitySelector(
 )
 ENERGY_ENTITY = selector.EntitySelector(
     selector.EntitySelectorConfig(domain="sensor", device_class=SensorDeviceClass.ENERGY)
+)
+MAX_POWER = selector.NumberSelector(
+    selector.NumberSelectorConfig(
+        min=1, max=1_000_000, step=1, unit_of_measurement="W", mode=selector.NumberSelectorMode.BOX
+    )
 )
 
 
@@ -247,6 +255,9 @@ class MeterSubentryFlow(_Base):
                 description={"suggested_value": data.get(CONF_EXPORT_ENERGY)},
             ): ENERGY_ENTITY,
             vol.Required(CONF_INVERT, default=data.get(CONF_INVERT, False)): bool,
+            vol.Optional(
+                CONF_MAX_POWER, description={"suggested_value": data.get(CONF_MAX_POWER)}
+            ): MAX_POWER,
         }
         return self.async_show_form(step_id="user", data_schema=vol.Schema(schema), errors=errors)
 
@@ -309,6 +320,10 @@ class SourceSubentryFlow(_Base):
         if user_input is not None:
             self._title = user_input.pop(CONF_NAME)
             self._data = {**data, **user_input}
+            # an optional field left empty clears the old value
+            for key in (CONF_MAX_POWER, CONF_PRODUCTION_ENERGY, CONF_CONSUMPTION_ENERGY):
+                if key not in user_input:
+                    self._data.pop(key, None)
             if user_input[CONF_OWNERSHIP] == Ownership.PRIVATE:
                 return await self.async_step_private()
             return await self.async_step_shared()
@@ -321,6 +336,17 @@ class SourceSubentryFlow(_Base):
                     CONF_POWER_ENTITY, description={"suggested_value": data.get(CONF_POWER_ENTITY)}
                 ): POWER_ENTITY,
                 vol.Required(CONF_INVERT, default=data.get(CONF_INVERT, False)): bool,
+                vol.Optional(
+                    CONF_MAX_POWER, description={"suggested_value": data.get(CONF_MAX_POWER)}
+                ): MAX_POWER,
+                vol.Optional(
+                    CONF_PRODUCTION_ENERGY,
+                    description={"suggested_value": data.get(CONF_PRODUCTION_ENERGY)},
+                ): ENERGY_ENTITY,
+                vol.Optional(
+                    CONF_CONSUMPTION_ENERGY,
+                    description={"suggested_value": data.get(CONF_CONSUMPTION_ENERGY)},
+                ): ENERGY_ENTITY,
                 vol.Required(CONF_METER, default=data.get(CONF_METER, meters[0]["value"])):
                     _choice_selector(meters),
                 vol.Required(

@@ -58,6 +58,13 @@ const TEXT = {
     invert: "Vorzeichen umkehren",
     unsigned: "Zähler zeigt keine Richtung (immer positiv)",
     importCounter: "Zählerstand Bezug",
+    maxPower: "Höchstleistung (W)",
+    maxPowerHint: "Größere Werte gelten als Fehlmessung und werden verworfen. Leer: 100 kW.",
+    prodCounter: "Zählerstand Erzeugung (optional)",
+    consCounter: "Zählerstand Bezug der Quelle (optional)",
+    counterHint: "Mit Zählerstand gleicht CommonWatt die kWh alle 5 Minuten mit dem Zähler ab.",
+    balanceRest: "Rest-Zähler gleicht aus",
+    balanceRestHint: "Messfehler landen beim berechneten Rest, die Bilanz ist deshalb immer 0.",
     exportCounter: "Zählerstand Einspeisung",
     kind: "Art",
     pv: "PV-Anlage",
@@ -181,6 +188,13 @@ const TEXT = {
     invert: "Invert sign",
     unsigned: "Meter shows no direction (always positive)",
     importCounter: "Import counter",
+    maxPower: "Maximum power (W)",
+    maxPowerHint: "Larger readings are treated as measurement errors and ignored. Empty: 100 kW.",
+    prodCounter: "Production counter (optional)",
+    consCounter: "Consumption counter of the source (optional)",
+    counterHint: "With a counter, CommonWatt aligns the kWh with the meter every 5 minutes.",
+    balanceRest: "Remainder meter balances",
+    balanceRestHint: "Measurement errors end up in the calculated remainder, so the balance is always 0.",
     exportCounter: "Export counter",
     kind: "Type",
     pv: "PV system",
@@ -347,7 +361,7 @@ h2{margin:0;font-size:20px;font-weight:500}
 h3{margin:0;font-size:14px;font-weight:500}
 .muted{color:var(--secondary-text-color);font-size:13px;line-height:1.45}
 label.f,.f{display:flex;flex-direction:column;gap:6px;font-size:14px}
-input[type=text],select{font:inherit;font-size:14px;padding:10px;border-radius:8px;border:1px solid var(--cw-line);background:var(--card-background-color);color:var(--primary-text-color);width:100%}
+input[type=text],input[type=number],select{box-sizing:border-box;font:inherit;font-size:14px;padding:10px;border-radius:8px;border:1px solid var(--cw-line);background:var(--card-background-color);color:var(--primary-text-color);width:100%}
 .inp{display:flex;align-items:center;gap:8px}
 .inp input{flex:1;min-width:0}
 .livev{font-weight:500;color:var(--cw-teal);white-space:nowrap;font-size:14px}
@@ -651,7 +665,10 @@ class CommonWattPanel extends HTMLElement {
     const chips = [];
     if (res) {
       const ok = Math.abs(res.balance_error) < 20;
-      chips.push(`<span class="chip ${ok ? "" : "warn"}">${esc(this.t(ok ? "balanceOk" : "balanceOff"))} · ${fmtW(res.balance_error)} ${esc(this.t("deviation"))}</span>`);
+      const rest = this._nodes.some((n) => n.type === "meter" && n.data.kind === "virtual");
+      chips.push(rest && ok
+        ? `<span class="chip" title="${esc(this.t("balanceRestHint"))}">${esc(this.t("balanceRest"))}</span>`
+        : `<span class="chip ${ok ? "" : "warn"}">${esc(this.t(ok ? "balanceOk" : "balanceOff"))} · ${fmtW(res.balance_error)} ${esc(this.t("deviation"))}</span>`);
     }
     for (const m of this._live.missing || []) {
       chips.push(`<span class="chip warn">${esc(this.t("missing"))}: ${esc(m)}</span>`);
@@ -888,6 +905,18 @@ class CommonWattPanel extends HTMLElement {
       s.entity_id.startsWith("sensor.") && ["kWh", "Wh", "MWh"].includes(s.attributes.unit_of_measurement));
   }
 
+  _readMaxPower(val, data) {
+    const el = val("max_power");
+    if (!el) return;
+    const v = parseFloat(el.value);
+    if (v > 0) data.max_power = v;
+    else delete data.max_power;
+  }
+
+  _maxPowerField(value) {
+    return `<label class="f">${esc(this.t("maxPower"))}<input type="number" name="max_power" min="1" step="1" inputmode="numeric" value="${value ?? ""}"><span class="muted">${esc(this.t("maxPowerHint"))}</span></label>`;
+  }
+
   _sensorField(name, value, label, hint, list = "cw-power") {
     return `<label class="f">${esc(label)}
       <span class="inp"><input type="text" name="${name}" list="${list}" value="${esc(value || "")}" autocomplete="off" spellcheck="false">
@@ -938,6 +967,7 @@ class CommonWattPanel extends HTMLElement {
       ${role !== "grid" ? `<label class="f">${esc(this.t("parent"))}<select name="parent">${this._meterOptions(m.data.parent, m.id)}</select></label>` : ""}
       ${role !== "rest" ? this._sensorField("power_entity", m.data.power_entity, this.t("sensor"), this.t("sensorHintMeter")) : ""}
       ${role !== "rest" ? `<label class="check"><input type="checkbox" name="invert" ${m.data.invert ? "checked" : ""}>${esc(this.t("invert"))}</label>` : ""}
+      ${role !== "rest" ? this._maxPowerField(m.data.max_power) : ""}
       ${role === "grid" ? `<label class="check"><input type="checkbox" name="unsigned" ${unsigned ? "checked" : ""}>${esc(this.t("unsigned"))}</label>` : ""}
       ${role === "grid" && unsigned ? this._sensorField("import_energy_entity", m.data.import_energy_entity, this.t("importCounter"), "", "cw-energy") + this._sensorField("export_energy_entity", m.data.export_energy_entity, this.t("exportCounter"), "", "cw-energy") : ""}
       <div class="box" id="pv"></div>
@@ -971,13 +1001,16 @@ class CommonWattPanel extends HTMLElement {
       ? `<div class="f"><span>${esc(this.t("rule"))}</span><div class="opts">${rules.map(([v, l]) => `<label class="opt ${rule === v ? "on" : ""}"><input type="radio" name="rule" value="${v}" ${rule === v ? "checked" : ""}>${esc(l)}</label>`).join("")}</div></div>
          ${rule !== "proportional" ? `<div class="shares">${shareRows}</div>` : ""}`
       : "";
-    return `${this._powerList()}
+    return `${this._powerList()}${this._energyList()}
       <h2>${esc(s.title)}</h2>
       <label class="f">${esc(this.t("name"))}<input type="text" name="title" value="${esc(s.title)}"></label>
       <label class="f">${esc(this.t("kind"))}<select name="source_kind">
         ${["pv", "battery", "other"].map((k) => `<option value="${k}" ${s.data.source_kind === k ? "selected" : ""}>${esc(this.t(k))}</option>`).join("")}</select></label>
       ${this._sensorField("power_entity", s.data.power_entity, this.t("sensor"), this.t("sensorHintSource"))}
       <label class="check"><input type="checkbox" name="invert" ${s.data.invert ? "checked" : ""}>${esc(this.t("invert"))}</label>
+      ${this._maxPowerField(s.data.max_power)}
+      ${this._sensorField("production_energy_entity", s.data.production_energy_entity, this.t("prodCounter"), this.t("counterHint"), "cw-energy")}
+      ${this._sensorField("consumption_energy_entity", s.data.consumption_energy_entity, this.t("consCounter"), "", "cw-energy")}
       <label class="f">${esc(this.t("attached"))}<select name="meter">${this._meterOptions(s.data.meter)}</select></label>
       <label class="f">${esc(this.t("belongs"))}<select name="owner">${ownerOpts}</select><span class="muted">${autoText}</span></label>
       ${sharedBlock}
@@ -1043,6 +1076,7 @@ class CommonWattPanel extends HTMLElement {
       if (m.data.kind !== "grid") m.data.power_mode = "signed";
       if (val("import_energy_entity")) m.data.import_energy_entity = val("import_energy_entity").value.trim();
       if (val("export_energy_entity")) m.data.export_energy_entity = val("export_energy_entity").value.trim();
+      this._readMaxPower(val, m.data);
       if (d.party) d.party.title = title;
     } else {
       const s = d.node;
@@ -1050,6 +1084,12 @@ class CommonWattPanel extends HTMLElement {
       s.data.source_kind = val("source_kind").value;
       s.data.power_entity = val("power_entity").value.trim();
       s.data.invert = val("invert").checked;
+      this._readMaxPower(val, s.data);
+      for (const k of ["production_energy_entity", "consumption_energy_entity"]) {
+        const v = val(k)?.value.trim();
+        if (v) s.data[k] = v;
+        else delete s.data[k];
+      }
       s.data.meter = val("meter").value;
       const owner = val("owner").value;
       const attached = this._partyOf(s.data.meter, this._draftNodes());
@@ -1458,6 +1498,9 @@ class CommonWattPanel extends HTMLElement {
       }
       nodes.push({ id: s.id, type: "source", title: s.title, data });
     }
+    // keep settings the wizard does not show (limits, counters, ...)
+    const before = Object.fromEntries(this._nodes.map((n) => [n.id, n.data]));
+    for (const n of nodes) if (before[n.id]) n.data = { ...before[n.id], ...n.data };
     return nodes;
   }
 

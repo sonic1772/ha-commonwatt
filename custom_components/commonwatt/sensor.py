@@ -158,6 +158,11 @@ async def async_setup_entry(
                              [source_key(sub_id, what)])
                 for what in ("production", "feed_in")
             )
+            # what the source itself drew (standby, charging from the house)
+            entities.append(
+                EnergySensor(coordinator, device, sub_id, "energy_drawn",
+                             [source_key(sub_id, "consumption")])
+            )
         if entities:
             async_add_entities(entities, config_subentry_id=sub_id)
 

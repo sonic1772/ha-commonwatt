@@ -238,13 +238,16 @@ class CommonWattFlowCard extends HTMLElement {
     const r = d.live.result;
     const g = r.node_flow[root.id];
     const ok = Math.abs(r.balance_error) < 20;
+    // with a calculated remainder the balance is 0 by construction: only show a problem
+    const rest = this._nodes.some((n) => n.type === "meter" && n.data.kind === "virtual");
+    const foot = rest && ok ? "" : `<div class="foot"><span class="chip ${ok ? "" : "warn"}">${cwEsc(ok ? T.balanceOk : T.balanceOff)}</span></div>`;
     const netLabel = `${T.grid} · ${cwW(Math.abs(g))} ${g >= 0 ? T.import : T.export}`;
     this.shadowRoot.innerHTML = `<style>${CARD_STYLE}</style><ha-card>
       <div class="head"><h2>${title}</h2><span class="live">live</span></div>
       <div class="fit"><div class="wrap"><svg class="links" aria-hidden="true"></svg>
         <div class="net"><span id="net">${cwEsc(netLabel)}</span></div>
         <div class="tree"><ul>${this._meterHTML(root)}</ul></div></div></div>
-      <div class="foot"><span class="chip ${ok ? "" : "warn"}">${cwEsc(ok ? T.balanceOk : T.balanceOff)}</span></div></ha-card>`;
+      ${foot}</ha-card>`;
     requestAnimationFrame(() => this._layout());
     if (!this._ro) this._ro = new ResizeObserver(() => this._layout());
     this._ro.disconnect();

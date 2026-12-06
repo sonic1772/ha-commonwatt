@@ -24,7 +24,7 @@ from typing import Any
 
 from .engine import Result
 
-# Physical upper bound used to reject implausible counter jumps.
+# Upper bound for counter jumps when nothing else is configured.
 MAX_POWER_W = 100_000.0
 
 GRID_IMPORT = "grid:import"
@@ -40,6 +40,16 @@ def party_key(party_id: str, what: str) -> str:
 def source_key(source_id: str, what: str) -> str:
     """Account of a source: production or feed_in."""
     return f"source:{source_id}:{what}"
+
+
+@dataclass
+class SourceCounters:
+    """Energy counters of one source for a reconciliation."""
+
+    production_wh: float | None = None
+    consumption_wh: float | None = None
+    limit_w: float = MAX_POWER_W
+    owner: str | None = None  # party of a private source, None when shared
 
 
 @dataclass
@@ -61,6 +71,8 @@ class Ledger:
     last_result: Result | None = None
     counters: dict[str, _Counter] = field(default_factory=dict)
     last_factor: dict[str, float] = field(default_factory=dict)
+    # implausible counter readings per counter since start
+    rejected: dict[str, int] = field(default_factory=dict)
 
     # ---------- booking ----------
     def _book(self, key: str, wh: float, *, window: bool = True) -> None:
@@ -87,6 +99,7 @@ class Ledger:
                 self._book(party_key(pid, f"shared:{sid}"), watts * hours, window=window)
         for sid, sr in result.sources.items():
             self._book(source_key(sid, "production"), max(sr.production, 0.0) * hours, window=window)
+            self._book(source_key(sid, "consumption"), max(-sr.production, 0.0) * hours, window=window)
             self._book(source_key(sid, "feed_in"), sr.feed_in * hours, window=window)
         grid = result.grid_power
         self._book(GRID_IMPORT, max(grid, 0.0) * hours, window=window)
@@ -110,8 +123,15 @@ class Ledger:
             self.last_result = result
 
     # ---------- reconciliation ----------
-    def _counter_delta(self, name: str, value_wh: float | None, now: float) -> float | None:
-        """Accepted increase of a meter counter since its last reading, in Wh."""
+    def _counter_delta(
+        self, name: str, value_wh: float | None, now: float, limit_w: float = MAX_POWER_W
+    ) -> float | None:
+        """Accepted increase of a meter counter since its last reading, in Wh.
+
+        A decrease (reset, replaced meter, reading error) or an increase
+        faster than ``limit_w`` could produce is not used: counting starts
+        again from the new reading and the event is counted as rejected.
+        """
         if value_wh is None:
             return None
         counter = self.counters.setdefault(name, _Counter())
@@ -121,8 +141,8 @@ class Ledger:
             return None
         delta = value_wh - previous
         hours = max(now - at, 0.0) / 3600
-        if delta < 0 or delta > MAX_POWER_W * hours * 1.1 + 1:
-            # counter reset or spike: start again from this reading
+        if delta < 0 or delta > limit_w * hours * 1.1 + 1:
+            self.rejected[name] = self.rejected.get(name, 0) + 1
             return None
         return delta
 
@@ -154,14 +174,26 @@ class Ledger:
         return keys
 
     def reconcile(
-        self, now: float, import_wh: float | None, export_wh: float | None
+        self,
+        now: float,
+        import_wh: float | None,
+        export_wh: float | None,
+        *,
+        sources: dict[str, SourceCounters] | None = None,
+        grid_limit_w: float = MAX_POWER_W,
     ) -> None:
-        """Align the booked grid energy with the grid meter's counters."""
+        """Align the booked energy with the real meter counters.
+
+        Sources with counters are aligned first, then the grid meter; the
+        window of bookings starts anew afterwards.
+        """
+        for sid, counters in (sources or {}).items():
+            self._reconcile_source(now, sid, counters)
         for name, reading, total_key, keys_fn in (
             ("import", import_wh, GRID_IMPORT, self._grid_import_keys),
             ("export", export_wh, GRID_EXPORT, self._grid_export_keys),
         ):
-            delta = self._counter_delta(name, reading, now)
+            delta = self._counter_delta(name, reading, now, grid_limit_w)
             if delta is None:
                 continue
             booked = self.window.get(total_key, 0.0)
@@ -179,10 +211,66 @@ class Ledger:
                     [(k.rsplit(":", 1)[0] + ":consumption", w) for k, w in keys], residual
                 )
             self._book(total_key, residual, window=False)
-            if self.window_gap:
-                self._book(ESTIMATED, abs(residual), window=False)
+            self._mark_estimated(residual)
         self.window = {}
         self.window_gap = False
+
+    def _mark_estimated(self, residual: float) -> None:
+        if self.window_gap:
+            self._book(ESTIMATED, abs(residual), window=False)
+
+    def _reconcile_source(self, now: float, sid: str, counters: SourceCounters) -> None:
+        """Align a source's production and consumption with its counters."""
+        prod_key = source_key(sid, "production")
+        delta = self._counter_delta(prod_key, counters.production_wh, now, counters.limit_w)
+        if delta is not None:
+            residual = delta - self.window.get(prod_key, 0.0)
+            if abs(residual) >= 0.5:
+                self._spread_production(sid, counters.owner, residual)
+                self._book(prod_key, residual, window=False)
+                self._mark_estimated(residual)
+        cons_key = source_key(sid, "consumption")
+        delta = self._counter_delta(cons_key, counters.consumption_wh, now, counters.limit_w)
+        if delta is not None:
+            residual = delta - self.window.get(cons_key, 0.0)
+            if abs(residual) >= 0.5:
+                self._book(cons_key, residual, window=False)
+                self._mark_estimated(residual)
+
+    def _spread_production(self, sid: str, owner: str | None, residual: float) -> None:
+        """Hand a production difference to whoever received the energy.
+
+        In proportion to the window (or, after a gap, the last split): the
+        parties that used it (their supply and consumption) and the feed-in.
+        """
+        feed_key = source_key(sid, "feed_in")
+        if owner is None:
+            suffix = f":shared:{sid}"
+            used = {k: v for k, v in self.window.items() if k.startswith("party:") and k.endswith(suffix)}
+        else:
+            used = {party_key(owner, "own_used"): self.window.get(party_key(owner, "own_used"), 0.0)}
+        feed = self.window.get(feed_key, 0.0)
+        if sum(v for v in used.values() if v > 0) + max(feed, 0.0) <= 0 and self.last_result is not None:
+            r = self.last_result
+            if owner is None:
+                used = {party_key(pid, f"shared:{sid}"): pr.shared.get(sid, 0.0) for pid, pr in r.parties.items()}
+            elif owner in r.parties:
+                used = {party_key(owner, "own_used"): r.parties[owner].own_used}
+            feed = r.sources[sid].feed_in if sid in r.sources else 0.0
+        total = sum(v for v in used.values() if v > 0) + max(feed, 0.0)
+        if total <= 0:
+            return
+        for key, weight in used.items():
+            if weight <= 0:
+                continue
+            part = residual * weight / total
+            self._book(key, part, window=False)
+            self._book(key.split(":")[0] + ":" + key.split(":")[1] + ":consumption", part, window=False)
+        if feed > 0:
+            part = residual * feed / total
+            self._book(feed_key, part, window=False)
+            if owner is not None:
+                self._book(party_key(owner, "export"), part, window=False)
 
     # ---------- reading & persistence ----------
     def value(self, key: str) -> float:

@@ -51,7 +51,11 @@ async def test_reader_units_and_bad_values(hass: HomeAssistant) -> None:
     hass.states.async_set("sensor.a", "1.5", {"unit_of_measurement": "kW"})
     assert reader.power("sensor.a") == 1500
     hass.states.async_set("sensor.a", "500", {"unit_of_measurement": "kW"})
-    assert reader.power("sensor.a") is None  # 500 kW: transmission error
+    # 500 kW: a measurement error; the last plausible value stands in
+    assert reader.power("sensor.a") == 1500
+    assert reader.rejected["sensor.a"] == 1
+    hass.states.async_set("sensor.b", "70000", W)
+    assert reader.power("sensor.b", 3000) is None  # nothing plausible to hold
 
     assert reader.energy_wh(None) is None
     assert reader.energy_wh("sensor.none") is None

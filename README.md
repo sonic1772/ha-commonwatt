@@ -75,11 +75,11 @@ Requires Home Assistant 2025.6 or newer. Brand images are shown from Home Assist
 | Write threshold | Minimum change of a power value before it is stored. | 10 W |
 | Write at least every | A value is stored after this time even if it barely changed. | 60 s |
 
-**Meter:** name; type (*grid*, *sub meter*, *virtual*); parent meter; power sensor (W or kW); sign (*signed*: negative = feed-in, or *unsigned + direction from counters*); import and export energy counters (needed for unsigned meters and for matching the real readings); invert (for meters mounted the other way round).
+**Meter:** name; type (*grid*, *sub meter*, *virtual*); parent meter; power sensor (W or kW); sign (*signed*: negative = feed-in, or *unsigned + direction from counters*); import and export energy counters (needed for unsigned meters and for matching the real readings); invert (for meters mounted the other way round); maximum power (readings above it are measurement errors, see *Plausibility checks*).
 
 **Party:** name; the meter that measures its consumption (one meter per party).
 
-**Source:** name; type (*PV*, *battery*, *other*); meter it is connected behind; power sensor (positive = production, battery: positive = discharging); invert; *private* with an owner, or *shared* with a rule and a share per party.
+**Source:** name; type (*PV*, *battery*, *other*); meter it is connected behind; power sensor (positive = production, battery: positive = discharging); invert; *private* with an owner, or *shared* with a rule and a share per party; maximum power; optional energy counters for production and for what the source draws itself (standby, charging). With a production counter the source's kWh are aligned with it every 5 minutes, which is recommended for calibrated PV meters.
 
 ## Supported meters
 
@@ -87,9 +87,13 @@ CommonWatt works with any meter that Home Assistant shows as a power sensor in W
 
 Not suitable: sensors that only report energy (kWh) without power, and power sensors that update less often than every minute; the live split is then too coarse.
 
+## Plausibility checks
+
+Every meter and source has a configurable **maximum power** (empty: 100 kW). A reading above it is treated as a measurement or transmission error: it is not used, the last plausible value stands in for up to 60 seconds, and the event is counted. Energy counters are checked against the same limit: a counter that jumps further than that power could deliver, or runs backwards, is not used for the alignment. The number of rejected readings per sensor and counter is part of the diagnostics.
+
 ## Data updates
 
-CommonWatt does not poll devices. Every calculation interval (default 5 s) it reads the current states of the configured sensors in Home Assistant, calculates the distribution and books the energy. Every 5 minutes the booked grid energy is compared with the grid meter's counters. Values are written to the database only when they changed noticeably (see *Database friendly*).
+CommonWatt does not poll devices. Every calculation interval (default 5 s) it reads the current states of the configured sensors in Home Assistant, calculates the distribution and books the energy. Every 5 minutes the booked energy is compared with the grid meter's counters and with the counters of sources that have them. Values are written to the database only when they changed noticeably (see *Database friendly*).
 
 ## Sensors
 

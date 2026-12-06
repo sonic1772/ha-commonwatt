@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Outages and restarts: missing time is filled from the meter counters at the next reconciliation and counted as estimated energy.
 - Energy totals are stored and survive restarts and edits; they never decrease (a negative correction is taken off later bookings).
 - Power values above 100 kW are treated as transmission errors and skipped.
+- Maximum power per meter and source. Readings above it are ignored (the last plausible value stands in for up to 60 s) and counted in the diagnostics; energy counter jumps are checked against the same limit.
+- Optional energy counters for sources (production and drawn energy), aligned every 5 minutes like the grid meter; new sensor *Energy drawn* per source.
 - Home Assistant integration quality scale: status of every rule in `quality_scale.yaml`.
 - Diagnostics download (names are redacted).
 - Repair issue when the meter tree cannot be calculated; it disappears once the tree is fixed.
@@ -23,6 +25,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - CI checks strict typing (mypy) and test coverage of at least 95 %.
 
 ### Changed
+- The balance chip explains that a calculated remainder meter balances by construction; the card only shows the balance when it is off.
+- The wizard keeps settings it does not show (limits, counters).
+- No warning about missing meter values while Home Assistant is still starting.
 - Power-flow lines in the meter tree and the dashboard card are drawn like a metro map: every possible flow is its own lane, lanes that share a way run side by side with rounded corners, a light pulse shows the direction. Lanes keep their place when a flow starts or stops; a connection without any flow is shown as a thin rail.
 - A meter without a usable value and its recovery are logged once each, instead of not at all.
 - *Balance error* is a diagnostic sensor; *estimated energy* is disabled by default.

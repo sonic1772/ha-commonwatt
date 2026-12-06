@@ -18,6 +18,9 @@ from .const import (
     CONF_EXPORT_ENERGY,
     CONF_IMPORT_ENERGY,
     CONF_INVERT,
+    CONF_MAX_POWER,
+    CONF_PRODUCTION_ENERGY,
+    CONF_CONSUMPTION_ENERGY,
     CONF_KIND,
     CONF_MAX_INTERVAL,
     CONF_METER,
@@ -60,6 +63,7 @@ METER_DATA = vol.Schema(
         vol.Optional(CONF_IMPORT_ENERGY): _ENTITY,
         vol.Optional(CONF_EXPORT_ENERGY): _ENTITY,
         vol.Optional(CONF_INVERT, default=False): bool,
+        vol.Optional(CONF_MAX_POWER): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=1))),
     }
 )
 PARTY_DATA = vol.Schema({vol.Required(CONF_METER): str})
@@ -75,6 +79,9 @@ SOURCE_DATA = vol.Schema(
         vol.Optional(CONF_OWNER): vol.Any(None, str),
         vol.Optional(CONF_RULE): vol.In([r.value for r in Rule]),
         vol.Optional(CONF_SHARES): {str: vol.Coerce(float)},
+        vol.Optional(CONF_MAX_POWER): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=1))),
+        vol.Optional(CONF_PRODUCTION_ENERGY): _ENTITY,
+        vol.Optional(CONF_CONSUMPTION_ENERGY): _ENTITY,
     }
 )
 _SCHEMAS = {SUBENTRY_METER: METER_DATA, SUBENTRY_PARTY: PARTY_DATA, SUBENTRY_SOURCE: SOURCE_DATA}
