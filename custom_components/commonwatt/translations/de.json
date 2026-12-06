@@ -1,0 +1,187 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Neues Gebäude",
+        "description": "Ein Gebäude enthält Zähler, Parteien und Quellen. Diese fügst du danach über die Schaltflächen auf der Integrationsseite hinzu.",
+        "data": {
+          "name": "Name",
+          "update_interval": "Rechentakt"
+        },
+        "data_description": {
+          "update_interval": "Wie oft die Aufteilung berechnet wird. 5 s ist ein guter Standard."
+        }
+      },
+      "reconfigure": {
+        "title": "Gebäude ändern",
+        "data": {
+          "name": "Name",
+          "update_interval": "Rechentakt"
+        }
+      }
+    },
+    "abort": {
+      "reconfigure_successful": "Gespeichert."
+    }
+  },
+  "config_subentries": {
+    "meter": {
+      "entry_type": "Zähler",
+      "initiate_flow": {
+        "user": "Zähler hinzufügen",
+        "reconfigure": "Zähler ändern"
+      },
+      "step": {
+        "user": {
+          "title": "Zähler",
+          "description": "Jeder Zähler außer dem Netzzähler hängt unter einem Elternzähler. Pro Zähler darf genau ein Kind virtuell sein: Es wird als Rest berechnet.",
+          "data": {
+            "name": "Name",
+            "kind": "Typ",
+            "parent": "Elternzähler",
+            "power_entity": "Leistungssensor",
+            "power_mode": "Vorzeichen der Leistung",
+            "import_energy_entity": "Zählerstand Bezug",
+            "export_energy_entity": "Zählerstand Einspeisung",
+            "invert": "Vorzeichen umkehren"
+          },
+          "data_description": {
+            "power_entity": "Fluss in diesen Zähler in W. Bei virtuellen Zählern nicht nötig.",
+            "power_mode": "„Ohne Vorzeichen“ nur wählen, wenn der Zähler die Leistung ohne Vorzeichen meldet. Die Richtung kommt dann aus den Zählerständen.",
+            "invert": "Einschalten, wenn der Sensor Bezug als negativen Wert meldet."
+          }
+        }
+      },
+      "error": {
+        "grid_has_parent": "Der Netzzähler ist die Spitze des Baums und hat keinen Elternzähler.",
+        "grid_exists": "Es gibt bereits einen Netzzähler.",
+        "parent_required": "Wähle einen Elternzähler.",
+        "virtual_exists": "Dieser Elternzähler hat schon einen virtuellen Zähler.",
+        "power_required": "Für diesen Zählertyp ist ein Leistungssensor nötig.",
+        "counters_required": "Leistung ohne Vorzeichen braucht beide Zählerstände."
+      },
+      "abort": {
+        "reconfigure_successful": "Zähler gespeichert."
+      }
+    },
+    "party": {
+      "entry_type": "Partei",
+      "initiate_flow": {
+        "user": "Partei hinzufügen",
+        "reconfigure": "Partei ändern"
+      },
+      "step": {
+        "user": {
+          "title": "Partei",
+          "description": "Ein Haushalt oder Nutzer. Sein Verbrauch wird über den gewählten Zähler gemessen.",
+          "data": {
+            "name": "Name",
+            "meter": "Zähler"
+          }
+        }
+      },
+      "error": {
+        "meter_taken": "Dieser Zähler gehört schon einer anderen Partei."
+      },
+      "abort": {
+        "no_meters": "Lege zuerst einen Zähler an.",
+        "reconfigure_successful": "Partei gespeichert."
+      }
+    },
+    "source": {
+      "entry_type": "Quelle",
+      "initiate_flow": {
+        "user": "Quelle hinzufügen",
+        "reconfigure": "Quelle ändern"
+      },
+      "step": {
+        "user": {
+          "title": "Quelle",
+          "description": "PV-Anlage, Balkonkraftwerk oder Akku.",
+          "data": {
+            "name": "Name",
+            "source_kind": "Typ",
+            "power_entity": "Leistungssensor",
+            "invert": "Vorzeichen umkehren",
+            "meter": "Angeschlossen hinter Zähler",
+            "ownership": "Eigentum"
+          },
+          "data_description": {
+            "power_entity": "Erzeugung in W. Akkus: Entladen positiv, Laden negativ.",
+            "meter": "Der Zähler, hinter dem die Quelle hängt. Eine zentrale PV hängt am Netzzähler, eine private am Zähler ihres Eigentümers.",
+            "ownership": "Private Quellen versorgen nur ihren Eigentümer. Gemeinsame Quellen werden nach einer Regel aufgeteilt."
+          }
+        },
+        "private": {
+          "title": "Eigentümer",
+          "data": {
+            "owner": "Partei"
+          }
+        },
+        "shared": {
+          "title": "Aufteilung",
+          "description": "Wähle die Regel und den Anteil jeder Partei in Prozent.",
+          "data": {
+            "rule": "Regel"
+          }
+        }
+      },
+      "error": {
+        "no_shares": "Mindestens eine Partei braucht einen Anteil über 0."
+      },
+      "abort": {
+        "no_meters_or_parties": "Lege zuerst mindestens einen Zähler und eine Partei an.",
+        "reconfigure_successful": "Quelle gespeichert."
+      }
+    }
+  },
+  "selector": {
+    "meter_kind": {
+      "options": {
+        "grid": "Netzzähler (Zweirichtung)",
+        "consumption": "Unterzähler (Bezug)",
+        "virtual": "Virtuell (Rest)"
+      }
+    },
+    "power_mode": {
+      "options": {
+        "signed": "Mit Vorzeichen (Bezug +, Einspeisung −)",
+        "unsigned_direction": "Ohne Vorzeichen, Richtung aus Zählerständen"
+      }
+    },
+    "source_kind": {
+      "options": {
+        "pv": "PV",
+        "battery": "Akku",
+        "other": "Sonstige"
+      }
+    },
+    "ownership": {
+      "options": {
+        "shared": "Gemeinsam",
+        "private": "Privat"
+      }
+    },
+    "rule": {
+      "options": {
+        "fixed": "Fester Schlüssel, ungenutzter Anteil wird eingespeist",
+        "proportional": "Nach aktuellem Verbrauch",
+        "fixed_surplus": "Fester Schlüssel, Überschuss an die anderen"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "grid_power": { "name": "Netzleistung" },
+      "balance_error": { "name": "Bilanzfehler" },
+      "consumption": { "name": "Verbrauch" },
+      "grid": { "name": "Aus dem Netz" },
+      "shared_total": { "name": "Aus gemeinsamen Quellen" },
+      "own_used": { "name": "Aus eigenen Quellen" },
+      "export": { "name": "Eigener Überschuss eingespeist" },
+      "shared_source": { "name": "Aus {source}" },
+      "production": { "name": "Erzeugung" },
+      "feed_in": { "name": "Eingespeist" }
+    }
+  }
+}

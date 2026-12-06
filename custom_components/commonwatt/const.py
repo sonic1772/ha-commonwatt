@@ -1,0 +1,42 @@
+"""Constants for CommonWatt."""
+
+from __future__ import annotations
+
+from typing import Final
+
+DOMAIN: Final = "commonwatt"
+
+CONF_UPDATE_INTERVAL: Final = "update_interval"
+DEFAULT_UPDATE_INTERVAL: Final = 5  # seconds
+
+SUBENTRY_METER: Final = "meter"
+SUBENTRY_PARTY: Final = "party"
+SUBENTRY_SOURCE: Final = "source"
+
+# meter
+CONF_KIND: Final = "kind"
+CONF_PARENT: Final = "parent"
+CONF_POWER_ENTITY: Final = "power_entity"
+CONF_POWER_MODE: Final = "power_mode"
+CONF_IMPORT_ENERGY: Final = "import_energy_entity"
+CONF_EXPORT_ENERGY: Final = "export_energy_entity"
+CONF_INVERT: Final = "invert"
+
+POWER_MODE_SIGNED: Final = "signed"
+POWER_MODE_UNSIGNED: Final = "unsigned_direction"  # direction from energy counters
+
+NO_PARENT: Final = "__none__"
+
+# party
+CONF_METER: Final = "meter"
+
+# source
+CONF_SOURCE_KIND: Final = "source_kind"
+CONF_OWNERSHIP: Final = "ownership"
+CONF_OWNER: Final = "owner"
+CONF_RULE: Final = "rule"
+CONF_SHARES: Final = "shares"
+
+SOURCE_KIND_PV: Final = "pv"
+SOURCE_KIND_BATTERY: Final = "battery"
+SOURCE_KIND_OTHER: Final = "other"

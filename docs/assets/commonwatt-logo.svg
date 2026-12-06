@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 436 96" width="581" height="128">
+  <svg x="0" y="0" width="96" height="96" viewBox="10 10 76 76">
+    <g fill="none" stroke="#1D9E75" stroke-width="5">
+      <circle cx="36" cy="38" r="21"/><circle cx="60" cy="38" r="21"/><circle cx="48" cy="59" r="21"/>
+    </g>
+    <polygon points="51,33 41,49 47,49 44,60 56,42 50,42" fill="#EF9F27" stroke="#EF9F27" stroke-width="1" stroke-linejoin="round"/>
+  </svg>
+  <text x="110" y="64" font-family="Inter" font-weight="600" font-size="46" fill="#085041">Common<tspan fill="#EF9F27">Watt</tspan></text>
+</svg>

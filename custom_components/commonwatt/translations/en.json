@@ -1,0 +1,187 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "New building",
+        "description": "A building holds meters, parties and sources. Add them afterwards with the buttons on the integration page.",
+        "data": {
+          "name": "Name",
+          "update_interval": "Calculation interval"
+        },
+        "data_description": {
+          "update_interval": "How often the distribution is calculated. 5 s is a good default."
+        }
+      },
+      "reconfigure": {
+        "title": "Change building",
+        "data": {
+          "name": "Name",
+          "update_interval": "Calculation interval"
+        }
+      }
+    },
+    "abort": {
+      "reconfigure_successful": "Saved."
+    }
+  },
+  "config_subentries": {
+    "meter": {
+      "entry_type": "Meter",
+      "initiate_flow": {
+        "user": "Add meter",
+        "reconfigure": "Change meter"
+      },
+      "step": {
+        "user": {
+          "title": "Meter",
+          "description": "Every meter except the grid meter hangs below a parent meter. Exactly one child per meter may be virtual: it is calculated as the remainder.",
+          "data": {
+            "name": "Name",
+            "kind": "Type",
+            "parent": "Parent meter",
+            "power_entity": "Power sensor",
+            "power_mode": "Sign of the power value",
+            "import_energy_entity": "Import energy counter",
+            "export_energy_entity": "Export energy counter",
+            "invert": "Invert sign"
+          },
+          "data_description": {
+            "power_entity": "Net flow into this meter in W. Not needed for virtual meters.",
+            "power_mode": "Use 'unsigned' only if the meter reports power without a sign. The direction is then taken from the energy counters.",
+            "invert": "Turn this on if the sensor reports import as negative."
+          }
+        }
+      },
+      "error": {
+        "grid_has_parent": "The grid meter is the top of the tree and has no parent.",
+        "grid_exists": "There is already a grid meter.",
+        "parent_required": "Choose a parent meter.",
+        "virtual_exists": "This parent already has a virtual meter.",
+        "power_required": "A power sensor is required for this meter type.",
+        "counters_required": "Unsigned power needs both energy counters."
+      },
+      "abort": {
+        "reconfigure_successful": "Meter saved."
+      }
+    },
+    "party": {
+      "entry_type": "Party",
+      "initiate_flow": {
+        "user": "Add party",
+        "reconfigure": "Change party"
+      },
+      "step": {
+        "user": {
+          "title": "Party",
+          "description": "A household or user. Its consumption is measured by the chosen meter.",
+          "data": {
+            "name": "Name",
+            "meter": "Meter"
+          }
+        }
+      },
+      "error": {
+        "meter_taken": "This meter already belongs to another party."
+      },
+      "abort": {
+        "no_meters": "Add a meter first.",
+        "reconfigure_successful": "Party saved."
+      }
+    },
+    "source": {
+      "entry_type": "Source",
+      "initiate_flow": {
+        "user": "Add source",
+        "reconfigure": "Change source"
+      },
+      "step": {
+        "user": {
+          "title": "Source",
+          "description": "PV system, balcony plant or battery.",
+          "data": {
+            "name": "Name",
+            "source_kind": "Type",
+            "power_entity": "Power sensor",
+            "invert": "Invert sign",
+            "meter": "Attached to meter",
+            "ownership": "Ownership"
+          },
+          "data_description": {
+            "power_entity": "Production in W. Batteries: discharge positive, charging negative.",
+            "meter": "The meter the source is connected behind. A central PV hangs at the grid meter, a private one at its owner's meter.",
+            "ownership": "Private sources only supply their owner. Shared sources are split by a rule."
+          }
+        },
+        "private": {
+          "title": "Owner",
+          "data": {
+            "owner": "Party"
+          }
+        },
+        "shared": {
+          "title": "Distribution",
+          "description": "Choose the rule and the share of each party in percent.",
+          "data": {
+            "rule": "Rule"
+          }
+        }
+      },
+      "error": {
+        "no_shares": "At least one party needs a share above 0."
+      },
+      "abort": {
+        "no_meters_or_parties": "Add at least one meter and one party first.",
+        "reconfigure_successful": "Source saved."
+      }
+    }
+  },
+  "selector": {
+    "meter_kind": {
+      "options": {
+        "grid": "Grid meter (bidirectional)",
+        "consumption": "Sub meter (consumption)",
+        "virtual": "Virtual (remainder)"
+      }
+    },
+    "power_mode": {
+      "options": {
+        "signed": "Signed (import +, export −)",
+        "unsigned_direction": "Unsigned, direction from energy counters"
+      }
+    },
+    "source_kind": {
+      "options": {
+        "pv": "PV",
+        "battery": "Battery",
+        "other": "Other"
+      }
+    },
+    "ownership": {
+      "options": {
+        "shared": "Shared",
+        "private": "Private"
+      }
+    },
+    "rule": {
+      "options": {
+        "fixed": "Fixed key, unused share is fed in",
+        "proportional": "By current consumption",
+        "fixed_surplus": "Fixed key, unused share goes to the others"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "grid_power": { "name": "Grid power" },
+      "balance_error": { "name": "Balance error" },
+      "consumption": { "name": "Consumption" },
+      "grid": { "name": "From grid" },
+      "shared_total": { "name": "From shared sources" },
+      "own_used": { "name": "From own sources" },
+      "export": { "name": "Own surplus fed in" },
+      "shared_source": { "name": "From {source}" },
+      "production": { "name": "Production" },
+      "feed_in": { "name": "Fed in" }
+    }
+  }
+}

@@ -1,0 +1,364 @@
+"""Config flow: one entry per building, sub entries for meters, parties and sources."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components.sensor import SensorDeviceClass
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    ConfigSubentryFlow,
+    SubentryFlowResult,
+)
+from homeassistant.const import CONF_NAME
+from homeassistant.core import callback
+from homeassistant.helpers import selector
+
+from .const import (
+    CONF_EXPORT_ENERGY,
+    CONF_IMPORT_ENERGY,
+    CONF_INVERT,
+    CONF_KIND,
+    CONF_METER,
+    CONF_OWNER,
+    CONF_OWNERSHIP,
+    CONF_PARENT,
+    CONF_POWER_ENTITY,
+    CONF_POWER_MODE,
+    CONF_RULE,
+    CONF_SHARES,
+    CONF_SOURCE_KIND,
+    CONF_UPDATE_INTERVAL,
+    DEFAULT_UPDATE_INTERVAL,
+    DOMAIN,
+    NO_PARENT,
+    POWER_MODE_SIGNED,
+    POWER_MODE_UNSIGNED,
+    SOURCE_KIND_BATTERY,
+    SOURCE_KIND_OTHER,
+    SOURCE_KIND_PV,
+    SUBENTRY_METER,
+    SUBENTRY_PARTY,
+    SUBENTRY_SOURCE,
+)
+from .engine import MeterKind, Ownership, Rule
+
+POWER_ENTITY = selector.EntitySelector(
+    selector.EntitySelectorConfig(domain="sensor", device_class=SensorDeviceClass.POWER)
+)
+ENERGY_ENTITY = selector.EntitySelector(
+    selector.EntitySelectorConfig(domain="sensor", device_class=SensorDeviceClass.ENERGY)
+)
+
+
+def _select(options: list[str], key: str) -> selector.SelectSelector:
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=options, translation_key=key, mode=selector.SelectSelectorMode.DROPDOWN
+        )
+    )
+
+
+def _choices(entry: ConfigEntry, subentry_type: str, exclude: str | None = None) -> list:
+    return [
+        selector.SelectOptionDict(value=sub_id, label=sub.title)
+        for sub_id, sub in entry.subentries.items()
+        if sub.subentry_type == subentry_type and sub_id != exclude
+    ]
+
+
+def _choice_selector(options: list) -> selector.SelectSelector:
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(options=options, mode=selector.SelectSelectorMode.DROPDOWN)
+    )
+
+
+class CommonWattConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Create a building."""
+
+    VERSION = 1
+
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(
+        cls, config_entry: ConfigEntry
+    ) -> dict[str, type[ConfigSubentryFlow]]:
+        """Meters, parties and sources are sub entries of a building."""
+        return {
+            SUBENTRY_METER: MeterSubentryFlow,
+            SUBENTRY_PARTY: PartySubentryFlow,
+            SUBENTRY_SOURCE: SourceSubentryFlow,
+        }
+
+    def _schema(self, defaults: dict[str, Any]) -> vol.Schema:
+        return vol.Schema(
+            {
+                vol.Required(CONF_NAME, default=defaults.get(CONF_NAME, "")): str,
+                vol.Required(
+                    CONF_UPDATE_INTERVAL,
+                    default=defaults.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=1, max=60, step=1, unit_of_measurement="s",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
+            }
+        )
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Name of the building and calculation interval."""
+        if user_input is not None:
+            return self.async_create_entry(
+                title=user_input[CONF_NAME],
+                data={CONF_UPDATE_INTERVAL: int(user_input[CONF_UPDATE_INTERVAL])},
+            )
+        return self.async_show_form(step_id="user", data_schema=self._schema({}))
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change name or interval."""
+        entry = self._get_reconfigure_entry()
+        if user_input is not None:
+            return self.async_update_reload_and_abort(
+                entry,
+                title=user_input[CONF_NAME],
+                data={CONF_UPDATE_INTERVAL: int(user_input[CONF_UPDATE_INTERVAL])},
+            )
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self._schema({CONF_NAME: entry.title, **entry.data}),
+        )
+
+
+class _Base(ConfigSubentryFlow):
+    """Shared helpers for create and reconfigure."""
+
+    def _current(self) -> tuple[str | None, dict[str, Any], str]:
+        if self.source == "reconfigure":
+            sub = self._get_reconfigure_subentry()
+            return sub.subentry_id, dict(sub.data), sub.title
+        return None, {}, ""
+
+    def _finish(self, title: str, data: dict[str, Any]) -> SubentryFlowResult:
+        if self.source == "reconfigure":
+            return self.async_update_and_abort(
+                self._get_entry(), self._get_reconfigure_subentry(), title=title, data=data
+            )
+        return self.async_create_entry(title=title, data=data)
+
+
+class MeterSubentryFlow(_Base):
+    """Add or change a meter."""
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Meter details."""
+        entry = self._get_entry()
+        own_id, data, title = self._current()
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            kind = user_input[CONF_KIND]
+            parent = user_input.get(CONF_PARENT, NO_PARENT)
+            others = [
+                s for sid, s in entry.subentries.items()
+                if s.subentry_type == SUBENTRY_METER and sid != own_id
+            ]
+            if kind == MeterKind.GRID:
+                if parent != NO_PARENT:
+                    errors[CONF_PARENT] = "grid_has_parent"
+                elif any(s.data[CONF_KIND] == MeterKind.GRID for s in others):
+                    errors[CONF_KIND] = "grid_exists"
+            elif parent == NO_PARENT:
+                errors[CONF_PARENT] = "parent_required"
+            if kind == MeterKind.VIRTUAL:
+                if any(
+                    s.data[CONF_KIND] == MeterKind.VIRTUAL and s.data.get(CONF_PARENT) == parent
+                    for s in others
+                ):
+                    errors[CONF_KIND] = "virtual_exists"
+            elif not user_input.get(CONF_POWER_ENTITY):
+                errors[CONF_POWER_ENTITY] = "power_required"
+            if (
+                user_input.get(CONF_POWER_MODE) == POWER_MODE_UNSIGNED
+                and not (user_input.get(CONF_IMPORT_ENERGY) and user_input.get(CONF_EXPORT_ENERGY))
+            ):
+                errors[CONF_POWER_MODE] = "counters_required"
+            if not errors:
+                name = user_input.pop(CONF_NAME)
+                return self._finish(name, user_input)
+            data = user_input
+
+        parents = [selector.SelectOptionDict(value=NO_PARENT, label="—")] + _choices(
+            entry, SUBENTRY_METER, exclude=own_id
+        )
+        schema = {
+            vol.Required(CONF_NAME, default=data.get(CONF_NAME, title)): str,
+            vol.Required(CONF_KIND, default=data.get(CONF_KIND, MeterKind.CONSUMPTION)): _select(
+                [k.value for k in MeterKind], "meter_kind"
+            ),
+            vol.Required(CONF_PARENT, default=data.get(CONF_PARENT, NO_PARENT)): _choice_selector(
+                parents
+            ),
+            vol.Optional(
+                CONF_POWER_ENTITY,
+                description={"suggested_value": data.get(CONF_POWER_ENTITY)},
+            ): POWER_ENTITY,
+            vol.Required(
+                CONF_POWER_MODE, default=data.get(CONF_POWER_MODE, POWER_MODE_SIGNED)
+            ): _select([POWER_MODE_SIGNED, POWER_MODE_UNSIGNED], "power_mode"),
+            vol.Optional(
+                CONF_IMPORT_ENERGY,
+                description={"suggested_value": data.get(CONF_IMPORT_ENERGY)},
+            ): ENERGY_ENTITY,
+            vol.Optional(
+                CONF_EXPORT_ENERGY,
+                description={"suggested_value": data.get(CONF_EXPORT_ENERGY)},
+            ): ENERGY_ENTITY,
+            vol.Required(CONF_INVERT, default=data.get(CONF_INVERT, False)): bool,
+        }
+        return self.async_show_form(step_id="user", data_schema=vol.Schema(schema), errors=errors)
+
+    async_step_reconfigure = async_step_user
+
+
+class PartySubentryFlow(_Base):
+    """Add or change a party."""
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Party name and its meter."""
+        entry = self._get_entry()
+        own_id, data, title = self._current()
+        meters = _choices(entry, SUBENTRY_METER)
+        if not meters:
+            return self.async_abort(reason="no_meters")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            taken = any(
+                s.subentry_type == SUBENTRY_PARTY
+                and sid != own_id
+                and s.data[CONF_METER] == user_input[CONF_METER]
+                for sid, s in entry.subentries.items()
+            )
+            if taken:
+                errors[CONF_METER] = "meter_taken"
+            else:
+                name = user_input.pop(CONF_NAME)
+                return self._finish(name, user_input)
+            data = user_input
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME, default=data.get(CONF_NAME, title)): str,
+                vol.Required(CONF_METER, default=data.get(CONF_METER, meters[0]["value"])):
+                    _choice_selector(meters),
+            }
+        )
+        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+    async_step_reconfigure = async_step_user
+
+
+class SourceSubentryFlow(_Base):
+    """Add or change a source (PV, battery, ...)."""
+
+    def __init__(self) -> None:
+        """Keep data between the steps."""
+        super().__init__()
+        self._data: dict[str, Any] = {}
+        self._title = ""
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """What the source is and where it is attached."""
+        entry = self._get_entry()
+        _, data, title = self._current()
+        meters = _choices(entry, SUBENTRY_METER)
+        parties = _choices(entry, SUBENTRY_PARTY)
+        if not meters or not parties:
+            return self.async_abort(reason="no_meters_or_parties")
+        if user_input is not None:
+            self._title = user_input.pop(CONF_NAME)
+            self._data = {**data, **user_input}
+            if user_input[CONF_OWNERSHIP] == Ownership.PRIVATE:
+                return await self.async_step_private()
+            return await self.async_step_shared()
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME, default=title): str,
+                vol.Required(CONF_SOURCE_KIND, default=data.get(CONF_SOURCE_KIND, SOURCE_KIND_PV)):
+                    _select([SOURCE_KIND_PV, SOURCE_KIND_BATTERY, SOURCE_KIND_OTHER], "source_kind"),
+                vol.Required(
+                    CONF_POWER_ENTITY, description={"suggested_value": data.get(CONF_POWER_ENTITY)}
+                ): POWER_ENTITY,
+                vol.Required(CONF_INVERT, default=data.get(CONF_INVERT, False)): bool,
+                vol.Required(CONF_METER, default=data.get(CONF_METER, meters[0]["value"])):
+                    _choice_selector(meters),
+                vol.Required(
+                    CONF_OWNERSHIP, default=data.get(CONF_OWNERSHIP, Ownership.SHARED)
+                ): _select([o.value for o in Ownership], "ownership"),
+            }
+        )
+        return self.async_show_form(step_id="user", data_schema=schema)
+
+    async_step_reconfigure = async_step_user
+
+    async def async_step_private(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Owner of a private source."""
+        parties = _choices(self._get_entry(), SUBENTRY_PARTY)
+        if user_input is not None:
+            data = {**self._data, **user_input}
+            data.pop(CONF_RULE, None)
+            data.pop(CONF_SHARES, None)
+            return self._finish(self._title, data)
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_OWNER, default=self._data.get(CONF_OWNER, parties[0]["value"])):
+                    _choice_selector(parties)
+            }
+        )
+        return self.async_show_form(step_id="private", data_schema=schema)
+
+    async def async_step_shared(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Distribution rule and the key for each party."""
+        entry = self._get_entry()
+        parties = {
+            sid: sub.title for sid, sub in entry.subentries.items()
+            if sub.subentry_type == SUBENTRY_PARTY
+        }
+        old_shares: dict[str, float] = self._data.get(CONF_SHARES, {})
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            rule = user_input.pop(CONF_RULE)
+            shares = {
+                sid: float(user_input.get(name, 0)) for sid, name in parties.items()
+            }
+            if not any(v > 0 for v in shares.values()):
+                errors["base"] = "no_shares"
+            else:
+                data = {**self._data, CONF_RULE: rule, CONF_SHARES: shares}
+                data.pop(CONF_OWNER, None)
+                return self._finish(self._title, data)
+        number = selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, max=100, step=1, unit_of_measurement="%",
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        )
+        even = round(100 / len(parties)) if parties else 0
+        fields: dict[Any, Any] = {
+            vol.Required(CONF_RULE, default=self._data.get(CONF_RULE, Rule.FIXED_SURPLUS)):
+                _select([r.value for r in Rule], "rule"),
+        }
+        for sid, name in parties.items():
+            fields[vol.Required(name, default=old_shares.get(sid, even))] = number
+        return self.async_show_form(
+            step_id="shared", data_schema=vol.Schema(fields), errors=errors
+        )
