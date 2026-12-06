@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from time import monotonic
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -12,12 +13,20 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import UnitOfPower
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, SUBENTRY_PARTY, SUBENTRY_SOURCE
+from .const import (
+    CONF_MAX_INTERVAL,
+    CONF_MIN_CHANGE,
+    DEFAULT_MAX_INTERVAL,
+    DEFAULT_MIN_CHANGE,
+    DOMAIN,
+    SUBENTRY_PARTY,
+    SUBENTRY_SOURCE,
+)
 from .coordinator import CommonWattConfigEntry, CommonWattCoordinator
 from .engine import Ownership, PartyResult, Result, SourceResult
 
@@ -112,11 +121,52 @@ async def async_setup_entry(
 
 
 class _Base(CoordinatorEntity[CommonWattCoordinator], SensorEntity):
+    """Common base with a database throttle.
+
+    The coordinator calculates every few seconds, but a state is only written
+    when the value moved by at least ``min_change`` W or ``max_interval``
+    seconds have passed since the last write. This keeps the recorder (and
+    anything else listening, such as InfluxDB) from filling up.
+    """
+
     _attr_has_entity_name = True
 
     def __init__(self, coordinator: CommonWattCoordinator, device: DeviceInfo) -> None:
         super().__init__(coordinator)
         self._attr_device_info = device
+        data = coordinator.config_entry.data
+        self._min_change = float(data.get(CONF_MIN_CHANGE, DEFAULT_MIN_CHANGE))
+        self._max_interval = float(data.get(CONF_MAX_INTERVAL, DEFAULT_MAX_INTERVAL))
+        self._written_value: float | None = None
+        self._written_available: bool | None = None
+        self._written_at = 0.0
+
+    def _should_write(self) -> bool:
+        value, available = self.native_value, self.available
+        if available != self._written_available:
+            return True
+        if value is None or self._written_value is None:
+            return value != self._written_value
+        if abs(value - self._written_value) >= self._min_change:
+            return True
+        return monotonic() - self._written_at >= self._max_interval
+
+    def _remember_write(self) -> None:
+        self._written_value = self.native_value
+        self._written_available = self.available
+        self._written_at = monotonic()
+
+    async def async_added_to_hass(self) -> None:
+        """Remember the first state written when the entity is added."""
+        await super().async_added_to_hass()
+        self._remember_write()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Write the new value only when it is worth a database row."""
+        if self._should_write():
+            self._remember_write()
+            self.async_write_ha_state()
 
     @property
     def _result(self) -> Result | None:

@@ -23,7 +23,9 @@ from .const import (
     CONF_IMPORT_ENERGY,
     CONF_INVERT,
     CONF_KIND,
+    CONF_MAX_INTERVAL,
     CONF_METER,
+    CONF_MIN_CHANGE,
     CONF_OWNER,
     CONF_OWNERSHIP,
     CONF_PARENT,
@@ -33,6 +35,8 @@ from .const import (
     CONF_SHARES,
     CONF_SOURCE_KIND,
     CONF_UPDATE_INTERVAL,
+    DEFAULT_MAX_INTERVAL,
+    DEFAULT_MIN_CHANGE,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
     NO_PARENT,
@@ -107,15 +111,39 @@ class CommonWattConfigFlow(ConfigFlow, domain=DOMAIN):
                         mode=selector.NumberSelectorMode.BOX,
                     )
                 ),
+                vol.Required(
+                    CONF_MIN_CHANGE, default=defaults.get(CONF_MIN_CHANGE, DEFAULT_MIN_CHANGE)
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0, max=1000, step=1, unit_of_measurement="W",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
+                vol.Required(
+                    CONF_MAX_INTERVAL,
+                    default=defaults.get(CONF_MAX_INTERVAL, DEFAULT_MAX_INTERVAL),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=5, max=3600, step=1, unit_of_measurement="s",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
             }
         )
 
+    @staticmethod
+    def _data(user_input: dict[str, Any]) -> dict[str, Any]:
+        return {
+            CONF_UPDATE_INTERVAL: int(user_input[CONF_UPDATE_INTERVAL]),
+            CONF_MIN_CHANGE: float(user_input[CONF_MIN_CHANGE]),
+            CONF_MAX_INTERVAL: int(user_input[CONF_MAX_INTERVAL]),
+        }
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Name of the building and calculation interval."""
+        """Name of the building, calculation interval and database throttle."""
         if user_input is not None:
             return self.async_create_entry(
-                title=user_input[CONF_NAME],
-                data={CONF_UPDATE_INTERVAL: int(user_input[CONF_UPDATE_INTERVAL])},
+                title=user_input[CONF_NAME], data=self._data(user_input)
             )
         return self.async_show_form(step_id="user", data_schema=self._schema({}))
 
@@ -126,9 +154,7 @@ class CommonWattConfigFlow(ConfigFlow, domain=DOMAIN):
         entry = self._get_reconfigure_entry()
         if user_input is not None:
             return self.async_update_reload_and_abort(
-                entry,
-                title=user_input[CONF_NAME],
-                data={CONF_UPDATE_INTERVAL: int(user_input[CONF_UPDATE_INTERVAL])},
+                entry, title=user_input[CONF_NAME], data=self._data(user_input)
             )
         return self.async_show_form(
             step_id="reconfigure",

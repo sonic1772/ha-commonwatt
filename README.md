@@ -51,6 +51,10 @@ Per party: consumption, from grid, from shared sources, from each shared source,
 Per source: production, fed in.
 Per building: grid power, balance error (should stay near 0 W; larger values point to a wrong tree or a missing meter).
 
+### Database friendly
+
+CommonWatt calculates every few seconds but only stores a sensor value when it changed by at least the *write threshold* (default 10 W) or after the *write at least every* interval (default 60 s). Both are set per building.
+
 ## Example
 
 A house with a grid meter, a sub meter for the basement flat and a main flat calculated as the remainder. A roof PV is shared 50/50 with surplus going to the other party; a battery and a balcony plant belong to the main flat only.

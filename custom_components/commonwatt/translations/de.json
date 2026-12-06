@@ -6,17 +6,27 @@
         "description": "Ein Gebäude enthält Zähler, Parteien und Quellen. Diese fügst du danach über die Schaltflächen auf der Integrationsseite hinzu.",
         "data": {
           "name": "Name",
-          "update_interval": "Rechentakt"
+          "update_interval": "Rechentakt",
+          "min_change": "Schreibschwelle",
+          "max_interval": "Spätestens schreiben nach"
         },
         "data_description": {
-          "update_interval": "Wie oft die Aufteilung berechnet wird. 5 s ist ein guter Standard."
+          "update_interval": "Wie oft die Aufteilung berechnet wird. 5 s ist ein guter Standard.",
+          "min_change": "Ein Sensorwert wird nur gespeichert, wenn er sich mindestens um so viel geändert hat. Hält die Datenbank klein. 0 = jede Berechnung speichern.",
+          "max_interval": "Auch ohne spürbare Änderung werden die Werte spätestens nach dieser Zeit gespeichert."
         }
       },
       "reconfigure": {
         "title": "Gebäude ändern",
         "data": {
           "name": "Name",
-          "update_interval": "Rechentakt"
+          "update_interval": "Rechentakt",
+          "min_change": "Schreibschwelle",
+          "max_interval": "Spätestens schreiben nach"
+        },
+        "data_description": {
+          "min_change": "Ein Sensorwert wird nur gespeichert, wenn er sich mindestens um so viel geändert hat. Hält die Datenbank klein. 0 = jede Berechnung speichern.",
+          "max_interval": "Auch ohne spürbare Änderung werden die Werte spätestens nach dieser Zeit gespeichert."
         }
       }
     },
@@ -172,16 +182,36 @@
   },
   "entity": {
     "sensor": {
-      "grid_power": { "name": "Netzleistung" },
-      "balance_error": { "name": "Bilanzfehler" },
-      "consumption": { "name": "Verbrauch" },
-      "grid": { "name": "Aus dem Netz" },
-      "shared_total": { "name": "Aus gemeinsamen Quellen" },
-      "own_used": { "name": "Aus eigenen Quellen" },
-      "export": { "name": "Eigener Überschuss eingespeist" },
-      "shared_source": { "name": "Aus {source}" },
-      "production": { "name": "Erzeugung" },
-      "feed_in": { "name": "Eingespeist" }
+      "grid_power": {
+        "name": "Netzleistung"
+      },
+      "balance_error": {
+        "name": "Bilanzfehler"
+      },
+      "consumption": {
+        "name": "Verbrauch"
+      },
+      "grid": {
+        "name": "Aus dem Netz"
+      },
+      "shared_total": {
+        "name": "Aus gemeinsamen Quellen"
+      },
+      "own_used": {
+        "name": "Aus eigenen Quellen"
+      },
+      "export": {
+        "name": "Eigener Überschuss eingespeist"
+      },
+      "shared_source": {
+        "name": "Aus {source}"
+      },
+      "production": {
+        "name": "Erzeugung"
+      },
+      "feed_in": {
+        "name": "Eingespeist"
+      }
     }
   }
 }

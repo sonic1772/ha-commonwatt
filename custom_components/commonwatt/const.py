@@ -9,6 +9,13 @@ DOMAIN: Final = "commonwatt"
 CONF_UPDATE_INTERVAL: Final = "update_interval"
 DEFAULT_UPDATE_INTERVAL: Final = 5  # seconds
 
+# database throttle: write a sensor state only on a noticeable change ...
+CONF_MIN_CHANGE: Final = "min_change"
+DEFAULT_MIN_CHANGE: Final = 10  # W
+# ... or at the latest after this many seconds
+CONF_MAX_INTERVAL: Final = "max_interval"
+DEFAULT_MAX_INTERVAL: Final = 60  # seconds
+
 SUBENTRY_METER: Final = "meter"
 SUBENTRY_PARTY: Final = "party"
 SUBENTRY_SOURCE: Final = "source"

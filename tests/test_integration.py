@@ -20,11 +20,45 @@ async def test_user_flow_creates_building(hass: HomeAssistant) -> None:
     )
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"name": "Haus", "update_interval": 5}
+        result["flow_id"],
+        {"name": "Haus", "update_interval": 5, "min_change": 10, "max_interval": 60},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Haus"
-    assert result["data"] == {"update_interval": 5}
+    assert result["data"] == {"update_interval": 5, "min_change": 10.0, "max_interval": 60}
+
+
+async def test_throttle_skips_small_changes(hass: HomeAssistant) -> None:
+    hass.states.async_set("sensor.hz", "1000", W)
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Haus",
+        data={"update_interval": 5, "min_change": 10, "max_interval": 60},
+        subentries_data=[
+            ConfigSubentryData(
+                subentry_type="meter", title="Netz", unique_id=None,
+                data={"kind": "grid", "parent": "__none__", "power_entity": "sensor.hz",
+                      "power_mode": "signed", "invert": False},
+            )
+        ],
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"{entry.entry_id}_grid_power"
+    )
+    coordinator = entry.runtime_data
+
+    async def tick(watts: str) -> str:
+        hass.states.async_set("sensor.hz", watts, W)
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        return hass.states.get(entity_id).state
+
+    assert await tick("1000") == "1000.0"
+    assert await tick("1005") == "1000.0"  # below 10 W: not written
+    assert await tick("1015") == "1015.0"  # 15 W change: written
+    assert await tick("1016") == "1015.0"
 
 
 async def _add_sub(hass, entry, sub_type, first, *more):

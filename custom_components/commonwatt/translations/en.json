@@ -6,17 +6,27 @@
         "description": "A building holds meters, parties and sources. Add them afterwards with the buttons on the integration page.",
         "data": {
           "name": "Name",
-          "update_interval": "Calculation interval"
+          "update_interval": "Calculation interval",
+          "min_change": "Write threshold",
+          "max_interval": "Write at least every"
         },
         "data_description": {
-          "update_interval": "How often the distribution is calculated. 5 s is a good default."
+          "update_interval": "How often the distribution is calculated. 5 s is a good default.",
+          "min_change": "A sensor value is only stored when it changed by at least this much. Keeps the database small. 0 = store every calculation.",
+          "max_interval": "Even without a noticeable change, values are stored at least this often."
         }
       },
       "reconfigure": {
         "title": "Change building",
         "data": {
           "name": "Name",
-          "update_interval": "Calculation interval"
+          "update_interval": "Calculation interval",
+          "min_change": "Write threshold",
+          "max_interval": "Write at least every"
+        },
+        "data_description": {
+          "min_change": "A sensor value is only stored when it changed by at least this much. Keeps the database small. 0 = store every calculation.",
+          "max_interval": "Even without a noticeable change, values are stored at least this often."
         }
       }
     },
@@ -172,16 +182,36 @@
   },
   "entity": {
     "sensor": {
-      "grid_power": { "name": "Grid power" },
-      "balance_error": { "name": "Balance error" },
-      "consumption": { "name": "Consumption" },
-      "grid": { "name": "From grid" },
-      "shared_total": { "name": "From shared sources" },
-      "own_used": { "name": "From own sources" },
-      "export": { "name": "Own surplus fed in" },
-      "shared_source": { "name": "From {source}" },
-      "production": { "name": "Production" },
-      "feed_in": { "name": "Fed in" }
+      "grid_power": {
+        "name": "Grid power"
+      },
+      "balance_error": {
+        "name": "Balance error"
+      },
+      "consumption": {
+        "name": "Consumption"
+      },
+      "grid": {
+        "name": "From grid"
+      },
+      "shared_total": {
+        "name": "From shared sources"
+      },
+      "own_used": {
+        "name": "From own sources"
+      },
+      "export": {
+        "name": "Own surplus fed in"
+      },
+      "shared_source": {
+        "name": "From {source}"
+      },
+      "production": {
+        "name": "Production"
+      },
+      "feed_in": {
+        "name": "Fed in"
+      }
     }
   }
 }
