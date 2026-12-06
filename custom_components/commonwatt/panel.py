@@ -49,7 +49,7 @@ async def _version(hass: HomeAssistant) -> str:
     manifest = await hass.async_add_executor_job(
         lambda: json.loads((Path(__file__).parent / "manifest.json").read_text())
     )
-    return manifest["version"]
+    return str(manifest["version"])
 
 
 def async_unregister_panel(hass: HomeAssistant) -> None:

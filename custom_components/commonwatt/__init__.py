@@ -5,7 +5,7 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
@@ -54,6 +54,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: CommonWattConfigEntry) 
 async def async_remove_entry(hass: HomeAssistant, entry: CommonWattConfigEntry) -> None:
     """Delete the stored energy totals with the building."""
     await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}").async_remove()
+    ir.async_delete_issue(hass, DOMAIN, f"invalid_layout_{entry.entry_id}")
 
 
 async def _async_reload(hass: HomeAssistant, entry: CommonWattConfigEntry) -> None:

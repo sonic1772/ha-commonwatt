@@ -67,7 +67,7 @@ def _select(options: list[str], key: str) -> selector.SelectSelector:
     )
 
 
-def _choices(entry: ConfigEntry, subentry_type: str, exclude: str | None = None) -> list:
+def _choices(entry: ConfigEntry, subentry_type: str, exclude: str | None = None) -> list[selector.SelectOptionDict]:
     return [
         selector.SelectOptionDict(value=sub_id, label=sub.title)
         for sub_id, sub in entry.subentries.items()
@@ -75,7 +75,7 @@ def _choices(entry: ConfigEntry, subentry_type: str, exclude: str | None = None)
     ]
 
 
-def _choice_selector(options: list) -> selector.SelectSelector:
+def _choice_selector(options: list[selector.SelectOptionDict]) -> selector.SelectSelector:
     return selector.SelectSelector(
         selector.SelectSelectorConfig(options=options, mode=selector.SelectSelectorMode.DROPDOWN)
     )

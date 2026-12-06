@@ -15,7 +15,14 @@ CommonWatt monitors your electricity meters, calculates the energy balance of a 
 > **Under development – do not use in production yet.**
 > CommonWatt has no tested release so far. What you install is a development snapshot that can change or break at any time, and its numbers are not yet verified against real meter readings. Try it only alongside your existing setup.
 
-Power (W) and energy (kWh) distribution and the graphical editor work. Prices, meter monitoring and the flow-diagram card follow in the next phases.
+Power (W) and energy (kWh) distribution, the graphical editor and the dashboard card work. Prices and meter monitoring follow in the next phases.
+
+## Use cases
+
+- **Granny flat or basement flat** with its own sub meter behind the house connection: split the roof PV and know who used how much grid power.
+- **Multi-family house** with a shared PV system (in Germany: *Gemeinschaftliche Gebäudeversorgung* or *Mieterstrom*): distribute the PV by a static, dynamic or combined key.
+- **Landlord and tenant** where only some units have their own meter: calculate the rest as a virtual meter.
+- **Private balcony plant or battery** in one unit that must never supply the neighbours.
 
 ## How it works
 
@@ -57,6 +64,33 @@ Afterwards the sidebar entry shows the meter tree with live values and animated 
 
 Requires Home Assistant 2025.6 or newer. Brand images are shown from Home Assistant 2026.3.
 
+## Configuration parameters
+
+**Building** (set when adding the integration, changeable via *Reconfigure*):
+
+| Field | Meaning | Default |
+| --- | --- | --- |
+| Name | Name of the building, used for the device and in the panel. | – |
+| Calculation interval | How often the distribution is calculated, in seconds (1–60). | 5 s |
+| Write threshold | Minimum change of a power value before it is stored. | 10 W |
+| Write at least every | A value is stored after this time even if it barely changed. | 60 s |
+
+**Meter:** name; type (*grid*, *sub meter*, *virtual*); parent meter; power sensor (W or kW); sign (*signed*: negative = feed-in, or *unsigned + direction from counters*); import and export energy counters (needed for unsigned meters and for matching the real readings); invert (for meters mounted the other way round).
+
+**Party:** name; the meter that measures its consumption (one meter per party).
+
+**Source:** name; type (*PV*, *battery*, *other*); meter it is connected behind; power sensor (positive = production, battery: positive = discharging); invert; *private* with an owner, or *shared* with a rule and a share per party.
+
+## Supported meters
+
+CommonWatt works with any meter that Home Assistant shows as a power sensor in W or kW: Shelly (Pro) EM and 3EM, ESPHome or Tasmota IR readers on the official meter, Tibber Pulse, Victron GX, inverter integrations (Fronius, SMA, Huawei, Kostal, …), Zigbee or Z-Wave meter plugs. Energy counters in Wh or kWh are optional but recommended for the grid meter.
+
+Not suitable: sensors that only report energy (kWh) without power, and power sensors that update less often than every minute; the live split is then too coarse.
+
+## Data updates
+
+CommonWatt does not poll devices. Every calculation interval (default 5 s) it reads the current states of the configured sensors in Home Assistant, calculates the distribution and books the energy. Every 5 minutes the booked grid energy is compared with the grid meter's counters. Values are written to the database only when they changed noticeably (see *Database friendly*).
+
 ## Sensors
 
 Every value exists twice: as live power (W) and as energy (kWh, `total_increasing`, usable in the Energy dashboard).
@@ -95,6 +129,53 @@ Grid ── Main meter (bidirectional)
              ├─ Battery     private
              └─ Balcony PV  private
 ```
+
+## Automation example
+
+Tell the basement flat when it runs on free PV power:
+
+```yaml
+triggers:
+  - trigger: numeric_state
+    # the party "Kellerwohnung", sensor "From shared sources" (name depends on your language)
+    entity_id: sensor.kellerwohnung_from_shared_sources
+    above: 1500
+    for: "00:10:00"
+actions:
+  - action: notify.mobile_app_tenant
+    data:
+      message: "PV surplus right now – good time for the washing machine."
+```
+
+## Known limitations
+
+- Exactly one grid meter per building; several house connections need several buildings.
+- One virtual (remainder) meter per parent.
+- Battery energy is booked to its owner directly; the origin of stored energy (PV or grid) is not tracked yet.
+- The live split is only as good as the slowest power sensor. Meters that update rarely make the balance error jump.
+- No prices or costs yet.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| Live sensors are *unavailable* | A configured power sensor has no value. The log names it (*no usable value from …*). Fix the source or replace the sensor in the panel. |
+| Repair entry *Invalid meter layout* | The tree cannot be calculated, e.g. no grid meter at the top. Open the CommonWatt panel and correct the tree; the entry disappears by itself. |
+| Balance error stays large | A consumer or source is missing in the tree, a sensor has the wrong sign (use *invert*), or a source is attached to the wrong meter. |
+| Grid power has the wrong sign | Unsigned meter: set *unsigned + direction from counters* and add both counters. |
+| Energy totals look off after an outage | The gap is filled from the grid meter counters and shown as *estimated energy*. |
+
+When reporting a problem, attach the diagnostics: *Settings → Devices & services → CommonWatt → ⋮ → Download diagnostics*. Names are removed from the file.
+
+## Removal
+
+1. *Settings → Devices & services → CommonWatt → ⋮ → Delete* for each building. Its stored energy totals are deleted with it.
+2. Remove dashboard cards of type `custom:commonwatt-flow-card`.
+3. Uninstall **CommonWatt** in the Marketplace (or HACS) and restart Home Assistant.
+
+## Quality
+
+CommonWatt follows the [Home Assistant integration quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/). The status of every rule is tracked in [`quality_scale.yaml`](custom_components/commonwatt/quality_scale.yaml); tests, strict typing and coverage above 95 % per module are checked on every commit.
 
 ## Roadmap
 

@@ -28,4 +28,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -r requirements_test.txt
-      - run: pytest -q
+      - name: Tests (coverage at least 95 %)
+        run: pytest -q --cov=custom_components/commonwatt --cov-report=term-missing --cov-fail-under=95
+      - name: Strict typing
+        run: mypy

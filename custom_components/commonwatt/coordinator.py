@@ -17,6 +17,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfPower
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -277,6 +278,9 @@ class CommonWattCoordinator(DataUpdateCoordinator[CommonWattData]):
         )
         self._interval = interval
         self._last_reconcile: float | None = None
+        self._error: str | None = None
+        self._reported = False
+        self._missing: tuple[str, ...] = ()
         self._unsub_signal = self.async_add_listener(self._notify)
 
     @callback
@@ -316,4 +320,42 @@ class CommonWattCoordinator(DataUpdateCoordinator[CommonWattData]):
             self.ledger.reconcile(now, *self._root_counters())
             self._last_reconcile = now
         self._store.async_delay_save(self.ledger.as_dict, 60)
+        self._report(data)
         return data
+
+    @callback
+    def _report(self, data: CommonWattData) -> None:
+        """Log a problem once when it starts and once when it is over.
+
+        An invalid layout also becomes a repair issue, because only the user
+        can fix it (in the CommonWatt panel).
+        """
+        entry = self.config_entry
+        issue_id = f"invalid_layout_{entry.entry_id}"
+        if data.error:
+            if self._error != data.error:
+                _LOGGER.warning("%s: the meter layout is invalid (%s)", entry.title, data.error)
+                ir.async_create_issue(
+                    self.hass, DOMAIN, issue_id,
+                    is_fixable=False,
+                    severity=ir.IssueSeverity.ERROR,
+                    translation_key="invalid_layout",
+                    translation_placeholders={"building": entry.title, "error": data.error},
+                )
+        elif self._error is not None or not self._reported:
+            # also on the first run: an issue may be left from before a reload
+            if self._error is not None:
+                _LOGGER.info("%s: the meter layout is valid again", entry.title)
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        self._reported = True
+        self._error = data.error
+
+        missing = tuple(sorted(data.missing))
+        if missing and not self._missing:
+            _LOGGER.warning(
+                "%s: no usable value from %s, live values are unavailable",
+                entry.title, ", ".join(missing),
+            )
+        elif self._missing and not missing:
+            _LOGGER.info("%s: all meters report again", entry.title)
+        self._missing = missing

@@ -246,5 +246,11 @@
         "name": "Eingespeist (Energie)"
       }
     }
+  },
+  "issues": {
+    "invalid_layout": {
+      "title": "Ungültiger Zählerbaum in {building}",
+      "description": "Der Zählerbaum von {building} lässt sich nicht berechnen ({error}). Öffne das CommonWatt-Panel und korrigiere den Baum; bis dahin sind die Live-Werte nicht verfügbar."
+    }
   }
 }

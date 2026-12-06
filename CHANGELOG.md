@@ -15,6 +15,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Outages and restarts: missing time is filled from the meter counters at the next reconciliation and counted as estimated energy.
 - Energy totals are stored and survive restarts and edits; they never decrease (a negative correction is taken off later bookings).
 - Power values above 100 kW are treated as transmission errors and skipped.
+- Home Assistant integration quality scale: status of every rule in `quality_scale.yaml`.
+- Diagnostics download (names are redacted).
+- Repair issue when the meter tree cannot be calculated; it disappears once the tree is fixed.
+- Entity icons from `icons.json`.
+- README: use cases, configuration parameters, supported meters, data updates, automation example, known limitations, troubleshooting, removal.
+- CI checks strict typing (mypy) and test coverage of at least 95 %.
+
+### Changed
+- A meter without a usable value and its recovery are logged once each, instead of not at all.
+- *Balance error* is a diagnostic sensor; *estimated energy* is disabled by default.
+- Base entity moved to `entity.py`; sensor platform declares `PARALLEL_UPDATES`.
 
 ## [0.2.0] - 2026-12-06
 

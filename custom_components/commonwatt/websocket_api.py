@@ -134,7 +134,7 @@ def _get_entry(hass: HomeAssistant, entry_id: str) -> ConfigEntry | None:
 
 @websocket_api.websocket_command({vol.Required("type"): "commonwatt/list"})
 @callback
-def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """All buildings with their configuration and the latest result.
 
     Readable by every user so the dashboard card works for non-admins;
@@ -149,7 +149,7 @@ def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
 )
 @callback
 def ws_subscribe(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Push the building's configuration and result after every calculation.
 
@@ -174,7 +174,7 @@ def ws_subscribe(
     push()
 
 
-def _clean_nodes(nodes: list[dict]) -> list[dict[str, Any]]:
+def _clean_nodes(nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     cleaned = []
     for raw in nodes:
         node = NODE(raw)
@@ -211,7 +211,7 @@ def _check_references(nodes: list[dict[str, Any]]) -> str | None:
 )
 @websocket_api.require_admin
 @callback
-def ws_preview(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+def ws_preview(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Calculate a draft configuration against the current states."""
     entry = _get_entry(hass, msg["entry_id"])
     if entry is None:
@@ -247,7 +247,7 @@ def _resolve(value: Any, ids: dict[str, str]) -> Any:
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_apply(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Make the building's sub entries match the given node list.
 

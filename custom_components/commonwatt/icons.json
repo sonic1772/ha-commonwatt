@@ -1,0 +1,69 @@
+{
+  "entity": {
+    "sensor": {
+      "grid_power": {
+        "default": "mdi:transmission-tower"
+      },
+      "balance_error": {
+        "default": "mdi:scale-unbalanced"
+      },
+      "consumption": {
+        "default": "mdi:home-lightning-bolt-outline"
+      },
+      "grid": {
+        "default": "mdi:transmission-tower-import"
+      },
+      "shared_total": {
+        "default": "mdi:solar-power-variant"
+      },
+      "own_used": {
+        "default": "mdi:solar-power"
+      },
+      "export": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "shared_source": {
+        "default": "mdi:solar-power-variant"
+      },
+      "production": {
+        "default": "mdi:solar-power"
+      },
+      "feed_in": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "energy_grid_import": {
+        "default": "mdi:transmission-tower-import"
+      },
+      "energy_grid_export": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "energy_estimated": {
+        "default": "mdi:chart-bell-curve-cumulative"
+      },
+      "energy_consumption": {
+        "default": "mdi:home-lightning-bolt-outline"
+      },
+      "energy_grid": {
+        "default": "mdi:transmission-tower-import"
+      },
+      "energy_own_used": {
+        "default": "mdi:solar-power"
+      },
+      "energy_export": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "energy_shared_total": {
+        "default": "mdi:solar-power-variant"
+      },
+      "energy_shared_source": {
+        "default": "mdi:solar-power-variant"
+      },
+      "energy_production": {
+        "default": "mdi:solar-power"
+      },
+      "energy_feed_in": {
+        "default": "mdi:transmission-tower-export"
+      }
+    }
+  }
+}

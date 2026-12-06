@@ -246,5 +246,11 @@
         "name": "Fed in (energy)"
       }
     }
+  },
+  "issues": {
+    "invalid_layout": {
+      "title": "Invalid meter layout in {building}",
+      "description": "The meter layout of {building} cannot be calculated ({error}). Open the CommonWatt panel and fix the tree; the live values stay unavailable until then."
+    }
   }
 }

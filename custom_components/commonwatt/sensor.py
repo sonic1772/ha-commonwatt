@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from time import monotonic
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -13,16 +13,11 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfPower
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
-    CONF_MAX_INTERVAL,
-    CONF_MIN_CHANGE,
-    DEFAULT_MAX_INTERVAL,
-    DEFAULT_MIN_CHANGE,
     DOMAIN,
     SUBENTRY_PARTY,
     SUBENTRY_SOURCE,
@@ -30,6 +25,10 @@ from .const import (
 from .coordinator import CommonWattConfigEntry, CommonWattCoordinator
 from .energy import ESTIMATED, GRID_EXPORT, GRID_IMPORT, party_key, source_key
 from .engine import Ownership, PartyResult, Result, SourceResult
+from .entity import CommonWattEntity
+
+# calculation runs in the coordinator; entities never poll
+PARALLEL_UPDATES = 0
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -46,11 +45,7 @@ class SourceSensorDescription(SensorEntityDescription):
     value_fn: Callable[[SourceResult], float]
 
 
-# energy sensors are written when they grew by at least this many kWh
-ENERGY_MIN_CHANGE = 0.01
-
-
-def _energy(key: str, **kwargs) -> dict:
+def _energy(key: str, **kwargs: Any) -> dict[str, Any]:
     return {
         "key": key,
         "translation_key": key,
@@ -62,7 +57,7 @@ def _energy(key: str, **kwargs) -> dict:
     }
 
 
-def _power(key: str, **kwargs) -> dict:
+def _power(key: str, **kwargs: Any) -> dict[str, Any]:
     return {
         "key": key,
         "translation_key": key,
@@ -105,12 +100,15 @@ async def async_setup_entry(
     async_add_entities(
         [
             BuildingSensor(coordinator, building, "grid_power", lambda r: r.grid_power),
-            BuildingSensor(coordinator, building, "balance_error", lambda r: r.balance_error),
+            BuildingSensor(
+                coordinator, building, "balance_error", lambda r: r.balance_error,
+                entity_category=EntityCategory.DIAGNOSTIC,
+            ),
             EnergySensor(coordinator, building, None, "energy_grid_import", [GRID_IMPORT]),
             EnergySensor(coordinator, building, None, "energy_grid_export", [GRID_EXPORT]),
             EnergySensor(
                 coordinator, building, None, "energy_estimated", [ESTIMATED],
-                entity_category=EntityCategory.DIAGNOSTIC,
+                entity_category=EntityCategory.DIAGNOSTIC, enabled_default=False,
             ),
         ]
     )
@@ -164,64 +162,8 @@ async def async_setup_entry(
             async_add_entities(entities, config_subentry_id=sub_id)
 
 
-class _Base(CoordinatorEntity[CommonWattCoordinator], SensorEntity):
-    """Common base with a database throttle.
-
-    The coordinator calculates every few seconds, but a state is only written
-    when the value moved by at least ``min_change`` W or ``max_interval``
-    seconds have passed since the last write. This keeps the recorder (and
-    anything else listening, such as InfluxDB) from filling up.
-    """
-
-    _attr_has_entity_name = True
-
-    def __init__(self, coordinator: CommonWattCoordinator, device: DeviceInfo) -> None:
-        super().__init__(coordinator)
-        self._attr_device_info = device
-        data = coordinator.config_entry.data
-        self._min_change = float(data.get(CONF_MIN_CHANGE, DEFAULT_MIN_CHANGE))
-        if getattr(self, "_is_energy", False):
-            self._min_change = ENERGY_MIN_CHANGE
-        self._max_interval = float(data.get(CONF_MAX_INTERVAL, DEFAULT_MAX_INTERVAL))
-        self._written_value: float | None = None
-        self._written_available: bool | None = None
-        self._written_at = 0.0
-
-    def _should_write(self) -> bool:
-        value, available = self.native_value, self.available
-        if available != self._written_available:
-            return True
-        if value is None or self._written_value is None:
-            return value != self._written_value
-        if abs(value - self._written_value) >= self._min_change:
-            return True
-        return monotonic() - self._written_at >= self._max_interval
-
-    def _remember_write(self) -> None:
-        self._written_value = self.native_value
-        self._written_available = self.available
-        self._written_at = monotonic()
-
-    async def async_added_to_hass(self) -> None:
-        """Remember the first state written when the entity is added."""
-        await super().async_added_to_hass()
-        self._remember_write()
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        """Write the new value only when it is worth a database row."""
-        if self._should_write():
-            self._remember_write()
-            self.async_write_ha_state()
-
-    @property
-    def _result(self) -> Result | None:
-        data = self.coordinator.data
-        return data.result if data else None
-
-    @property
-    def available(self) -> bool:
-        return super().available and self._result is not None
+class _Base(CommonWattEntity, SensorEntity):
+    """Sensor flavour of the CommonWatt entity."""
 
 
 class BuildingSensor(_Base):
@@ -233,9 +175,13 @@ class BuildingSensor(_Base):
         device: DeviceInfo,
         key: str,
         value_fn: Callable[[Result], float],
+        *,
+        entity_category: EntityCategory | None = None,
     ) -> None:
         super().__init__(coordinator, device)
-        self.entity_description = SensorEntityDescription(**_power(key))
+        self.entity_description = SensorEntityDescription(
+            **_power(key), entity_category=entity_category
+        )
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{key}"
         self._value_fn = value_fn
 
@@ -249,7 +195,12 @@ class PartySensor(_Base):
 
     entity_description: PartySensorDescription
 
-    def __init__(self, coordinator, device, party_id: str, desc: PartySensorDescription) -> None:
+    def __init__(
+        self,
+        coordinator: CommonWattCoordinator,
+        device: DeviceInfo,
+        party_id: str,
+        desc: PartySensorDescription) -> None:
         super().__init__(coordinator, device)
         self.entity_description = desc
         self._party_id = party_id
@@ -265,7 +216,14 @@ class PartySensor(_Base):
 class PartySharedSensor(_Base):
     """How much of one shared source a party receives."""
 
-    def __init__(self, coordinator, device, party_id: str, source_id: str, source_name: str) -> None:
+    def __init__(
+        self,
+        coordinator: CommonWattCoordinator,
+        device: DeviceInfo,
+        party_id: str,
+        source_id: str,
+        source_name: str,
+    ) -> None:
         super().__init__(coordinator, device)
         self.entity_description = SensorEntityDescription(
             **_power("shared_source"), translation_placeholders={"source": source_name}
@@ -288,7 +246,12 @@ class SourceSensor(_Base):
 
     entity_description: SourceSensorDescription
 
-    def __init__(self, coordinator, device, source_id: str, desc: SourceSensorDescription) -> None:
+    def __init__(
+        self,
+        coordinator: CommonWattCoordinator,
+        device: DeviceInfo,
+        source_id: str,
+        desc: SourceSensorDescription) -> None:
         super().__init__(coordinator, device)
         self.entity_description = desc
         self._source_id = source_id
@@ -321,12 +284,14 @@ class EnergySensor(_Base):
         translation_key: str | None = None,
         placeholders: dict[str, str] | None = None,
         entity_category: EntityCategory | None = None,
+        enabled_default: bool = True,
     ) -> None:
         super().__init__(coordinator, device)
         self.entity_description = SensorEntityDescription(
             **_energy(key, translation_key=translation_key or key),
             translation_placeholders=placeholders,
             entity_category=entity_category,
+            entity_registry_enabled_default=enabled_default,
         )
         entry_id = coordinator.config_entry.entry_id
         self._attr_unique_id = f"{entry_id}_{owner_id}_{key}" if owner_id else f"{entry_id}_{key}"
