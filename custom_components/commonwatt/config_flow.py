@@ -22,6 +22,7 @@ from .const import (
     CONF_EXPORT_ENERGY,
     CONF_IMPORT_ENERGY,
     CONF_CONSUMPTION_ENERGY,
+    CONF_ENERGY_METHOD,
     CONF_INVERT,
     CONF_MAX_POWER,
     CONF_PRODUCTION_ENERGY,
@@ -36,12 +37,17 @@ from .const import (
     CONF_POWER_MODE,
     CONF_RULE,
     CONF_SHARES,
+    CONF_SLICE_SECONDS,
     CONF_SOURCE_KIND,
     CONF_UPDATE_INTERVAL,
+    DEFAULT_ENERGY_METHOD,
     DEFAULT_MAX_INTERVAL,
     DEFAULT_MIN_CHANGE,
+    DEFAULT_SLICE_SECONDS,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
+    ENERGY_METHOD_METERS,
+    ENERGY_METHOD_POWER,
     NO_PARENT,
     POWER_MODE_SIGNED,
     POWER_MODE_UNSIGNED,
@@ -136,6 +142,19 @@ class CommonWattConfigFlow(ConfigFlow, domain=DOMAIN):
                         mode=selector.NumberSelectorMode.BOX,
                     )
                 ),
+                vol.Required(
+                    CONF_ENERGY_METHOD,
+                    default=defaults.get(CONF_ENERGY_METHOD, DEFAULT_ENERGY_METHOD),
+                ): _select([ENERGY_METHOD_POWER, ENERGY_METHOD_METERS], "energy_method"),
+                vol.Required(
+                    CONF_SLICE_SECONDS,
+                    default=defaults.get(CONF_SLICE_SECONDS, DEFAULT_SLICE_SECONDS),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=10, max=3600, step=1, unit_of_measurement="s",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
             }
         )
 
@@ -145,6 +164,8 @@ class CommonWattConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_UPDATE_INTERVAL: int(user_input[CONF_UPDATE_INTERVAL]),
             CONF_MIN_CHANGE: float(user_input[CONF_MIN_CHANGE]),
             CONF_MAX_INTERVAL: int(user_input[CONF_MAX_INTERVAL]),
+            CONF_ENERGY_METHOD: user_input.get(CONF_ENERGY_METHOD, DEFAULT_ENERGY_METHOD),
+            CONF_SLICE_SECONDS: int(user_input.get(CONF_SLICE_SECONDS, DEFAULT_SLICE_SECONDS)),
         }
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

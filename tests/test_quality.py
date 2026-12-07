@@ -150,7 +150,7 @@ async def test_diagnostics_redacts_names(hass: HomeAssistant) -> None:
     assert "Müller" not in text
     assert diag["inputs"]["sensor.hz"]["state"] == "100"
     assert diag["result"]["grid_power"] == 100
-    assert "totals" in diag["ledger"]
+    assert "totals" in diag["ledger"]["main"]
 
 
 async def test_removed_party_removes_its_device(hass: HomeAssistant) -> None:

@@ -25,6 +25,8 @@ from .const import (
     CONF_MAX_INTERVAL,
     CONF_METER,
     CONF_MIN_CHANGE,
+    CONF_ENERGY_METHOD,
+    CONF_SLICE_SECONDS,
     CONF_OWNER,
     CONF_OWNERSHIP,
     CONF_PARENT,
@@ -126,7 +128,11 @@ def _entry_payload(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         "entry_id": entry.entry_id,
         "title": entry.title,
         "settings": {
-            k: entry.data.get(k) for k in (CONF_UPDATE_INTERVAL, CONF_MIN_CHANGE, CONF_MAX_INTERVAL)
+            k: entry.data.get(k)
+            for k in (
+                CONF_UPDATE_INTERVAL, CONF_MIN_CHANGE, CONF_MAX_INTERVAL,
+                CONF_ENERGY_METHOD, CONF_SLICE_SECONDS,
+            )
         },
         "nodes": nodes_from_entry(entry),
         "live": _result_payload(coordinator.data if coordinator else None),

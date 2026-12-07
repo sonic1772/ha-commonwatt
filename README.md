@@ -74,6 +74,8 @@ Requires Home Assistant 2025.6 or newer. Brand images are shown from Home Assist
 | Calculation interval | How often the distribution is calculated, in seconds (1–60). | 5 s |
 | Write threshold | Minimum change of a power value before it is stored. | 10 W |
 | Write at least every | A value is stored after this time even if it barely changed. | 60 s |
+| Energy calculation | *Power*: integrate power, align with the counters every 5 minutes. *Meter readings*: split what the calibrated counters measured per slice. See *Two ways to calculate energy*. | Power |
+| Slice length | Length of a slice for the *meter readings* method, in seconds (10–3600). | 60 s |
 
 **Meter:** name; type (*grid*, *sub meter*, *virtual*); parent meter; power sensor (W or kW); sign (*signed*: negative = feed-in, or *unsigned + direction from counters*); import and export energy counters (needed for unsigned meters and for matching the real readings); invert (for meters mounted the other way round); maximum power (readings above it are measurement errors, see *Plausibility checks*).
 
@@ -103,9 +105,21 @@ Per party: consumption, from grid, from shared sources, from each shared source,
 Per source: production, fed in.
 Per building: grid power, grid import and export, balance error (should stay near 0 W; larger values point to a wrong tree or a missing meter), estimated energy.
 
+Diagnostic sensors for comparing the two energy methods (see below): grid import and export per building, consumption and energy from grid per party, production per source, each once *(power method)* and once *(meter method)*. They are disabled by default; turn them on under the building's or party's device page.
+
 ### Matching the real meters
 
 If the grid meter has import and export counters configured, CommonWatt compares its booked energy with them every 5 minutes and splits the difference like the bookings, so the totals per party add up to what the grid meter shows. Time without values (an outage, a restart) is filled the same way and reported as *estimated energy*.
+
+### Two ways to calculate energy
+
+**Power** (default): power is integrated every calculation tick and aligned with the counters every 5 minutes, as described above.
+
+**Meter readings**: time is cut into slices (60 s by default). For each slice CommonWatt takes how far every calibrated counter advanced – import minus export for meters, production minus drawn energy for sources – and splits exactly these Wh with the same rules as live power. Power is then only used for the live values and to fill in a side that has no counter, or whose counter is missing or implausible (counted as estimated). After a restart the first slice covers the downtime with the real counter values.
+
+Both methods always run side by side; the *Energy calculation* setting decides which one feeds the main energy sensors. Switching never makes a total go down: from then on the sensors grow by what the chosen method books. The comparison sensors show both methods so you can watch them for a while before deciding.
+
+Choosing the slice length: a counter's resolution should be small compared with the energy of one slice. Counters in 0.1 Wh or 1 Wh steps that report every few seconds suit 60 s. Coarse counters (0.1 kWh steps) or counters that report only every few minutes need longer slices, otherwise single slices are lumpy (the totals stay right either way).
 
 ### Dashboard card
 

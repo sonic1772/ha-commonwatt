@@ -54,3 +54,12 @@ CONF_CONSUMPTION_ENERGY: Final = "consumption_energy_entity"
 SOURCE_KIND_PV: Final = "pv"
 SOURCE_KIND_BATTERY: Final = "battery"
 SOURCE_KIND_OTHER: Final = "other"
+
+# how energy (kWh) is measured and distributed
+CONF_ENERGY_METHOD: Final = "energy_method"
+ENERGY_METHOD_POWER: Final = "power"  # integrate power, align with counters every 5 min
+ENERGY_METHOD_METERS: Final = "meters"  # distribute counter deltas per slice
+DEFAULT_ENERGY_METHOD: Final = ENERGY_METHOD_POWER
+# slice length of the meter method
+CONF_SLICE_SECONDS: Final = "slice_seconds"
+DEFAULT_SLICE_SECONDS: Final = 60

@@ -189,11 +189,21 @@ class Ledger:
         """
         for sid, counters in (sources or {}).items():
             self._reconcile_source(now, sid, counters)
-        for name, reading, total_key, keys_fn in (
+        self.settle_grid(
+            self._counter_delta("import", import_wh, now, grid_limit_w),
+            self._counter_delta("export", export_wh, now, grid_limit_w),
+        )
+
+    def settle_grid(self, import_wh: float | None, export_wh: float | None) -> None:
+        """Align the window's grid bookings with measured import and export.
+
+        ``None`` means no measurement for that direction. The difference is
+        split like the window's bookings; the window starts anew afterwards.
+        """
+        for name, delta, total_key, keys_fn in (
             ("import", import_wh, GRID_IMPORT, self._grid_import_keys),
             ("export", export_wh, GRID_EXPORT, self._grid_export_keys),
         ):
-            delta = self._counter_delta(name, reading, now, grid_limit_w)
             if delta is None:
                 continue
             booked = self.window.get(total_key, 0.0)
@@ -214,6 +224,25 @@ class Ledger:
             self._mark_estimated(residual)
         self.window = {}
         self.window_gap = False
+
+    def book_result(self, result: Result, hours: float) -> None:
+        """Book a result held for ``hours`` into the window (public helper)."""
+        self._book_result(result, hours)
+
+    def book_estimated(self, wh: float) -> None:
+        """Count energy as estimated."""
+        self._book(ESTIMATED, abs(wh), window=False)
+
+    def copy_totals(self) -> Ledger:
+        """A new ledger starting at this one's totals (no window, no counters)."""
+        return Ledger(totals=dict(self.totals))
+
+    def add_increase(self, before: dict[str, float], after: dict[str, float]) -> None:
+        """Book how much each account of another ledger grew."""
+        for key, value in after.items():
+            grown = value - before.get(key, 0.0)
+            if grown > 0:
+                self.totals[key] = self.totals.get(key, 0.0) + grown
 
     def _mark_estimated(self, residual: float) -> None:
         if self.window_gap:

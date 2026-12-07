@@ -7,7 +7,7 @@ rules:
     comment: The integration registers no actions.
   appropriate-polling:
     status: done
-    comment: Local calculation from HA states every 5 s (configurable 1–60 s); no device is polled.
+    comment: Local calculation from HA states every 5 s (configurable 1–60 s); energy slices of the meter method every 60 s (configurable); no device is polled.
   brands: done
   common-modules: done
   config-flow: done

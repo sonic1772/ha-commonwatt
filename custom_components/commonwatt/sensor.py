@@ -19,6 +19,8 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
     DOMAIN,
+    ENERGY_METHOD_METERS,
+    ENERGY_METHOD_POWER,
     SUBENTRY_PARTY,
     SUBENTRY_SOURCE,
 )
@@ -29,6 +31,26 @@ from .entity import CommonWattEntity
 
 # calculation runs in the coordinator; entities never poll
 PARALLEL_UPDATES = 0
+
+COMPARE_METHODS = (ENERGY_METHOD_POWER, ENERGY_METHOD_METERS)
+
+
+def _compare(
+    coordinator: CommonWattCoordinator,
+    device: DeviceInfo,
+    owner_id: str | None,
+    key: str,
+    accounts: list[str],
+) -> list[SensorEntity]:
+    """Diagnostic twins of an energy sensor, one per method, for comparison."""
+    return [
+        EnergySensor(
+            coordinator, device, owner_id, f"{key}_{method}", accounts,
+            entity_category=EntityCategory.DIAGNOSTIC, method=method,
+            enabled_default=False,
+        )
+        for method in COMPARE_METHODS
+    ]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -110,6 +132,8 @@ async def async_setup_entry(
                 coordinator, building, None, "energy_estimated", [ESTIMATED],
                 entity_category=EntityCategory.DIAGNOSTIC, enabled_default=False,
             ),
+            *_compare(coordinator, building, None, "energy_grid_import", [GRID_IMPORT]),
+            *_compare(coordinator, building, None, "energy_grid_export", [GRID_EXPORT]),
         ]
     )
 
@@ -138,6 +162,11 @@ async def async_setup_entry(
                     EnergySensor(coordinator, device, sub_id, f"energy_{what}",
                                  [party_key(sub_id, what)])
                 )
+            for what in ("consumption", "grid"):
+                entities.extend(
+                    _compare(coordinator, device, sub_id, f"energy_{what}",
+                             [party_key(sub_id, what)])
+                )
             entities.append(
                 EnergySensor(coordinator, device, sub_id, "energy_shared_total",
                              [party_key(sub_id, f"shared:{s.id}") for s in shared_sources])
@@ -162,6 +191,10 @@ async def async_setup_entry(
             entities.append(
                 EnergySensor(coordinator, device, sub_id, "energy_drawn",
                              [source_key(sub_id, "consumption")])
+            )
+            entities.extend(
+                _compare(coordinator, device, sub_id, "energy_production",
+                         [source_key(sub_id, "production")])
             )
         if entities:
             async_add_entities(entities, config_subentry_id=sub_id)
@@ -273,7 +306,9 @@ class EnergySensor(_Base):
     """Energy (kWh) booked on one or more ledger accounts.
 
     Stays available while live values are missing: the totals are still
-    valid, they just do not grow until the meters report again.
+    valid, they just do not grow until the meters report again. ``method``
+    pins the sensor to one method's ledger (comparison sensors); without it
+    the sensor follows the method chosen for the building.
     """
 
     _is_energy = True
@@ -290,8 +325,10 @@ class EnergySensor(_Base):
         placeholders: dict[str, str] | None = None,
         entity_category: EntityCategory | None = None,
         enabled_default: bool = True,
+        method: str | None = None,
     ) -> None:
         super().__init__(coordinator, device)
+        self._method = method
         self.entity_description = SensorEntityDescription(
             **_energy(key, translation_key=translation_key or key),
             translation_placeholders=placeholders,
@@ -308,5 +345,5 @@ class EnergySensor(_Base):
 
     @property
     def native_value(self) -> float:
-        ledger = self.coordinator.ledger
+        ledger = self.coordinator.ledger_for(self._method)
         return round(sum(ledger.value(a) for a in self._accounts) / 1000, 4)
