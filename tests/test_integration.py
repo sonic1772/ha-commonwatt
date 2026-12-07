@@ -27,7 +27,10 @@ async def test_user_flow_creates_building(hass: HomeAssistant) -> None:
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Haus"
-    assert result["data"] == {"update_interval": 5, "min_change": 10.0, "max_interval": 60}
+    assert result["data"] == {
+        "update_interval": 5, "min_change": 10.0, "max_interval": 60,
+        "energy_method": "power", "slice_seconds": 60,
+    }
 
 
 async def test_throttle_skips_small_changes(hass: HomeAssistant) -> None:

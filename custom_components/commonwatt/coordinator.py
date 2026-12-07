@@ -26,6 +26,7 @@ from .const import (
     CONF_EXPORT_ENERGY,
     CONF_IMPORT_ENERGY,
     CONF_CONSUMPTION_ENERGY,
+    CONF_ENERGY_METHOD,
     CONF_INVERT,
     CONF_KIND,
     CONF_MAX_POWER,
@@ -38,10 +39,15 @@ from .const import (
     CONF_PRODUCTION_ENERGY,
     CONF_RULE,
     CONF_SHARES,
+    CONF_SLICE_SECONDS,
     CONF_UPDATE_INTERVAL,
+    DEFAULT_ENERGY_METHOD,
     DEFAULT_MAX_POWER,
+    DEFAULT_SLICE_SECONDS,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
+    ENERGY_METHOD_METERS,
+    ENERGY_METHOD_POWER,
     NO_PARENT,
     POWER_MODE_UNSIGNED,
     SUBENTRY_METER,
@@ -49,6 +55,7 @@ from .const import (
     SUBENTRY_SOURCE,
 )
 from .energy import Ledger, SourceCounters
+from .metered import NodeReading, Slice, Slicer
 from .engine import (
     Meter,
     MeterKind,
@@ -143,6 +150,9 @@ class CommonWattData:
     result: Result | None = None
     missing: list[str] = field(default_factory=list)
     error: str | None = None
+    # the power values read in this tick (also when some are missing)
+    meter_power: dict[str, float] = field(default_factory=dict)
+    source_power: dict[str, float] = field(default_factory=dict)
 
 
 # how long the last plausible value stands in for an implausible reading
@@ -288,8 +298,14 @@ class InputReader:
             return CommonWattData(error=str(err) or type(err).__name__)
         meter_power, source_power, missing = self.read(nodes, remember=remember)
         if missing:
-            return CommonWattData(missing=missing)
-        return CommonWattData(result=calculate(topology, meter_power, source_power))
+            return CommonWattData(
+                missing=missing, meter_power=meter_power, source_power=source_power
+            )
+        return CommonWattData(
+            result=calculate(topology, meter_power, source_power),
+            meter_power=meter_power,
+            source_power=source_power,
+        )
 
 
 class CommonWattCoordinator(DataUpdateCoordinator[CommonWattData]):
@@ -314,7 +330,17 @@ class CommonWattCoordinator(DataUpdateCoordinator[CommonWattData]):
         except (KeyError, ValueError):
             self.topology = Topology((), (), ())
         self.reader = InputReader(hass)
+        method = entry.data.get(CONF_ENERGY_METHOD, DEFAULT_ENERGY_METHOD)
+        self.method = method if method in (ENERGY_METHOD_POWER, ENERGY_METHOD_METERS) else DEFAULT_ENERGY_METHOD
+        self.slice_seconds = float(entry.data.get(CONF_SLICE_SECONDS, DEFAULT_SLICE_SECONDS))
+        # what the energy sensors show: grows with the chosen method
         self.ledger = Ledger()
+        # both methods always run, for comparison
+        self.ledger_power = Ledger()
+        self.ledger_meters = Ledger()
+        self.slicer = Slicer(length=self.slice_seconds)
+        self.last_slice: Slice | None = None
+        self._snapshot: dict[str, float] = {}
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
         )
@@ -329,13 +355,59 @@ class CommonWattCoordinator(DataUpdateCoordinator[CommonWattData]):
     def _notify(self) -> None:
         async_dispatcher_send(self.hass, signal_update(self.config_entry.entry_id))
 
+    def ledger_for(self, method: str | None) -> Ledger:
+        """The ledger of a method; None gives the one the sensors show."""
+        if method == ENERGY_METHOD_POWER:
+            return self.ledger_power
+        if method == ENERGY_METHOD_METERS:
+            return self.ledger_meters
+        return self.ledger
+
     async def async_load(self) -> None:
         """Restore the energy totals of the last run."""
-        self.ledger = Ledger.from_dict(await self._store.async_load())
+        self.restore(await self._store.async_load())
+
+    def restore(self, stored: dict[str, Any] | None) -> None:
+        """Rebuild the ledgers from stored data.
+
+        A store from before the meter method holds one power ledger: it goes
+        on as the power ledger, and the shown and meter ledgers start at its
+        totals so all three can be compared directly.
+        """
+        if stored and "totals" in stored:
+            stored = {"power": stored}
+        stored = stored or {}
+        self.ledger_power = Ledger.from_dict(stored.get("power"))
+        self.ledger = (
+            Ledger.from_dict(stored["main"]) if stored.get("main")
+            else self.ledger_power.copy_totals()
+        )
+        self.ledger_meters = (
+            Ledger.from_dict(stored["meters"]) if stored.get("meters")
+            else self.ledger_power.copy_totals()
+        )
+        self.slicer = Slicer.from_dict(stored.get("slicer"), self.slice_seconds)
+        snapshot = stored.get("snapshot")
+        if stored.get("method") == self.method and isinstance(snapshot, dict):
+            self._snapshot = {k: float(v) for k, v in snapshot.items()}
+        else:
+            # method changed (or new): count from the chosen ledger's current totals
+            self._snapshot = dict(self.ledger_for(self.method).totals)
+
+    def as_dict(self) -> dict[str, Any]:
+        """Everything to store between restarts."""
+        return {
+            "method": self.method,
+            "main": self.ledger.as_dict(),
+            "power": self.ledger_power.as_dict(),
+            "meters": self.ledger_meters.as_dict(),
+            "slicer": self.slicer.as_dict(),
+            "snapshot": self._snapshot,
+        }
 
     async def async_save(self) -> None:
         """Write the energy totals now (on unload)."""
-        await self._store.async_save(self.ledger.as_dict())
+        await self._store.async_save(self.as_dict())
 
     def _source_counters(self) -> dict[str, SourceCounters]:
         counters: dict[str, SourceCounters] = {}
@@ -379,19 +451,75 @@ class CommonWattCoordinator(DataUpdateCoordinator[CommonWattData]):
             self.reader.energy_wh(data.get(CONF_EXPORT_ENERGY)),
         )
 
+    def _readings(self) -> dict[str, NodeReading]:
+        """Counters of every measured node for the meter method."""
+        readings: dict[str, NodeReading] = {}
+        for node in self.nodes:
+            data = node["data"]
+            if node["type"] == SUBENTRY_METER:
+                if data.get(CONF_KIND) == MeterKind.VIRTUAL:
+                    continue
+                in_entity, out_entity = data.get(CONF_IMPORT_ENERGY), data.get(CONF_EXPORT_ENERGY)
+            elif node["type"] == SUBENTRY_SOURCE:
+                in_entity = data.get(CONF_PRODUCTION_ENERGY)
+                out_entity = data.get(CONF_CONSUMPTION_ENERGY)
+            else:
+                continue
+            readings[node["id"]] = NodeReading(
+                in_wh=self.reader.energy_wh(in_entity),
+                out_wh=self.reader.energy_wh(out_entity),
+                has_in=bool(in_entity),
+                has_out=bool(out_entity),
+                limit_w=_limit(data),
+            )
+        return readings
+
+    def _book_slice(self, piece: Slice) -> None:
+        """Split one slice's energy with the calculation core and book it."""
+        topology = self.topology
+        meter_power = {
+            m.id: piece.avg_power(m.id) for m in topology.meters if m.kind is not MeterKind.VIRTUAL
+        }
+        source_power = {s.id: piece.avg_power(s.id) for s in topology.sources}
+        result = calculate(topology, meter_power, source_power)
+        ledger = self.ledger_meters
+        ledger.book_result(result, piece.seconds / 3600)
+        root = next(m.id for m in topology.meters if m.parent_id is None)
+        # import and export within one slice cancel in the net value
+        ledger.settle_grid(piece.in_wh.get(root), piece.out_wh.get(root))
+        ledger.book_estimated(piece.estimated_wh)
+        if piece.seconds > 3 * self.slice_seconds:
+            # after an outage the measured energy is split by the average
+            ledger.book_estimated(piece.in_wh.get(root, 0.0) + piece.out_wh.get(root, 0.0))
+
+    def _run_meter_method(self, now: float, data: CommonWattData) -> None:
+        self.slicer.tick(
+            now, {**data.meter_power, **data.source_power}, max_gap=max(3 * self._interval, 30)
+        )
+        if data.error or not self.slicer.due(now):
+            return
+        piece = self.slicer.close(now, self._readings())
+        if piece is not None:
+            self.last_slice = piece
+            self._book_slice(piece)
+
     async def _async_update_data(self) -> CommonWattData:
         data = self.reader.evaluate(self.nodes)
         now = time.time()
-        self.ledger.tick(now, data.result, max_gap=max(3 * self._interval, 30))
+        self.ledger_power.tick(now, data.result, max_gap=max(3 * self._interval, 30))
         if self._last_reconcile is None or now - self._last_reconcile >= RECONCILE_INTERVAL:
-            self.ledger.reconcile(
+            self.ledger_power.reconcile(
                 now,
                 *self._root_counters(),
                 sources=self._source_counters(),
                 grid_limit_w=self._root_limit(),
             )
             self._last_reconcile = now
-        self._store.async_delay_save(self.ledger.as_dict, 60)
+        self._run_meter_method(now, data)
+        chosen = self.ledger_for(self.method).totals
+        self.ledger.add_increase(self._snapshot, chosen)
+        self._snapshot = dict(chosen)
+        self._store.async_delay_save(self.as_dict, 60)
         self._report(data)
         return data
 

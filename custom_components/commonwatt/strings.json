@@ -8,12 +8,16 @@
           "name": "Name",
           "update_interval": "Calculation interval",
           "min_change": "Write threshold",
-          "max_interval": "Write at least every"
+          "max_interval": "Write at least every",
+          "energy_method": "Energy calculation",
+          "slice_seconds": "Slice length (meter readings)"
         },
         "data_description": {
           "update_interval": "How often the distribution is calculated. 5 s is a good default.",
           "min_change": "A sensor value is only stored when it changed by at least this much. Keeps the database small. 0 = store every calculation.",
-          "max_interval": "Even without a noticeable change, values are stored at least this often."
+          "max_interval": "Even without a noticeable change, values are stored at least this often.",
+          "energy_method": "Power: integrate power and align it with the meter counters every 5 minutes. Meter readings: split exactly what the calibrated counters measured in each slice; power is only used for live values and as a fallback. Both methods always run, the diagnostic sensors show them side by side.",
+          "slice_seconds": "Length of a slice for the meter-reading method. Counters with a resolution of 1 Wh or finer suit 60 s; coarse counters (0.1 kWh) need longer slices."
         }
       },
       "reconfigure": {
@@ -22,11 +26,15 @@
           "name": "Name",
           "update_interval": "Calculation interval",
           "min_change": "Write threshold",
-          "max_interval": "Write at least every"
+          "max_interval": "Write at least every",
+          "energy_method": "Energy calculation",
+          "slice_seconds": "Slice length (meter readings)"
         },
         "data_description": {
           "min_change": "A sensor value is only stored when it changed by at least this much. Keeps the database small. 0 = store every calculation.",
-          "max_interval": "Even without a noticeable change, values are stored at least this often."
+          "max_interval": "Even without a noticeable change, values are stored at least this often.",
+          "energy_method": "Power: integrate power and align it with the meter counters every 5 minutes. Meter readings: split exactly what the calibrated counters measured in each slice; power is only used for live values and as a fallback. Both methods always run, the diagnostic sensors show them side by side.",
+          "slice_seconds": "Length of a slice for the meter-reading method. Counters with a resolution of 1 Wh or finer suit 60 s; coarse counters (0.1 kWh) need longer slices."
         }
       }
     },
@@ -186,6 +194,12 @@
         "proportional": "By current consumption",
         "fixed_surplus": "Fixed key, unused share goes to the others"
       }
+    },
+    "energy_method": {
+      "options": {
+        "power": "Power (integrated)",
+        "meters": "Meter readings (counter deltas)"
+      }
     }
   },
   "entity": {
@@ -255,6 +269,36 @@
       },
       "energy_drawn": {
         "name": "Energy drawn"
+      },
+      "energy_grid_import_power": {
+        "name": "Grid import (power method)"
+      },
+      "energy_grid_import_meters": {
+        "name": "Grid import (meter method)"
+      },
+      "energy_grid_export_power": {
+        "name": "Grid export (power method)"
+      },
+      "energy_grid_export_meters": {
+        "name": "Grid export (meter method)"
+      },
+      "energy_consumption_power": {
+        "name": "Consumption (power method)"
+      },
+      "energy_consumption_meters": {
+        "name": "Consumption (meter method)"
+      },
+      "energy_grid_power": {
+        "name": "Energy from grid (power method)"
+      },
+      "energy_grid_meters": {
+        "name": "Energy from grid (meter method)"
+      },
+      "energy_production_power": {
+        "name": "Production (power method)"
+      },
+      "energy_production_meters": {
+        "name": "Production (meter method)"
       }
     }
   },

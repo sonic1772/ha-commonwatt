@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
+- Energy method **Meter readings**: per time slice (default 60 s) the deltas of all calibrated counters are split with the normal distribution rules, so the kWh per party come straight from the counters. Power is only used for live values and as a fallback for missing counters. New building settings *Energy calculation* (Power / Meter readings) and *Slice length*.
+- Both energy methods always run in parallel; new diagnostic sensors (disabled by default) show grid import/export, consumption and energy from grid per party and production per source for each method. Switching the method never lowers a total.
 - Flow in the meter tree: smooth curved connections with a strand per origin (grid, shared sources, own sources), thicker for more power, with pulses in the direction of flow. Shared PV runs as one continuous strand from the source into each unit it supplies.
 - Second panel view **Who gets what**: a Sankey diagram from sources to units and feed-in, live or for today, this month and this year (from the kWh statistics), with self-supply, feed-in and consumption.
 - Type icons (grid connection, meter, unit, calculated unit, PV, battery, other) on the tree cards and in the dashboard card.

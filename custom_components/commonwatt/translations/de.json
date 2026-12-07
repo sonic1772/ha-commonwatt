@@ -8,12 +8,16 @@
           "name": "Name",
           "update_interval": "Rechentakt",
           "min_change": "Schreibschwelle",
-          "max_interval": "Spätestens schreiben nach"
+          "max_interval": "Spätestens schreiben nach",
+          "energy_method": "Energieberechnung",
+          "slice_seconds": "Abschnittslänge (Zählerstände)"
         },
         "data_description": {
           "update_interval": "Wie oft die Aufteilung berechnet wird. 5 s ist ein guter Standard.",
           "min_change": "Ein Sensorwert wird nur gespeichert, wenn er sich mindestens um so viel geändert hat. Hält die Datenbank klein. 0 = jede Berechnung speichern.",
-          "max_interval": "Auch ohne spürbare Änderung werden die Werte spätestens nach dieser Zeit gespeichert."
+          "max_interval": "Auch ohne spürbare Änderung werden die Werte spätestens nach dieser Zeit gespeichert.",
+          "energy_method": "Leistung: Leistung aufsummieren und alle 5 Minuten mit den Zählerständen abgleichen. Zählerstände: genau das verteilen, was die geeichten Zählwerke je Abschnitt gezählt haben; Leistung nur für Live-Werte und als Ersatz. Beide Verfahren laufen immer, die Diagnose-Sensoren zeigen sie nebeneinander.",
+          "slice_seconds": "Länge eines Abschnitts für das Verfahren Zählerstände. Zählwerke mit 1 Wh Auflösung oder feiner passen zu 60 s; grobe Zählwerke (0,1 kWh) brauchen längere Abschnitte."
         }
       },
       "reconfigure": {
@@ -22,11 +26,15 @@
           "name": "Name",
           "update_interval": "Rechentakt",
           "min_change": "Schreibschwelle",
-          "max_interval": "Spätestens schreiben nach"
+          "max_interval": "Spätestens schreiben nach",
+          "energy_method": "Energieberechnung",
+          "slice_seconds": "Abschnittslänge (Zählerstände)"
         },
         "data_description": {
           "min_change": "Ein Sensorwert wird nur gespeichert, wenn er sich mindestens um so viel geändert hat. Hält die Datenbank klein. 0 = jede Berechnung speichern.",
-          "max_interval": "Auch ohne spürbare Änderung werden die Werte spätestens nach dieser Zeit gespeichert."
+          "max_interval": "Auch ohne spürbare Änderung werden die Werte spätestens nach dieser Zeit gespeichert.",
+          "energy_method": "Leistung: Leistung aufsummieren und alle 5 Minuten mit den Zählerständen abgleichen. Zählerstände: genau das verteilen, was die geeichten Zählwerke je Abschnitt gezählt haben; Leistung nur für Live-Werte und als Ersatz. Beide Verfahren laufen immer, die Diagnose-Sensoren zeigen sie nebeneinander.",
+          "slice_seconds": "Länge eines Abschnitts für das Verfahren Zählerstände. Zählwerke mit 1 Wh Auflösung oder feiner passen zu 60 s; grobe Zählwerke (0,1 kWh) brauchen längere Abschnitte."
         }
       }
     },
@@ -186,6 +194,12 @@
         "proportional": "Nach aktuellem Verbrauch",
         "fixed_surplus": "Fester Schlüssel, Überschuss an die anderen"
       }
+    },
+    "energy_method": {
+      "options": {
+        "power": "Leistung (aufsummiert)",
+        "meters": "Zählerstände (Zählwerk-Differenzen)"
+      }
     }
   },
   "entity": {
@@ -255,6 +269,36 @@
       },
       "energy_drawn": {
         "name": "Bezogene Energie"
+      },
+      "energy_grid_import_power": {
+        "name": "Netzbezug (Verfahren Leistung)"
+      },
+      "energy_grid_import_meters": {
+        "name": "Netzbezug (Verfahren Zählerstände)"
+      },
+      "energy_grid_export_power": {
+        "name": "Netzeinspeisung (Verfahren Leistung)"
+      },
+      "energy_grid_export_meters": {
+        "name": "Netzeinspeisung (Verfahren Zählerstände)"
+      },
+      "energy_consumption_power": {
+        "name": "Verbrauch (Verfahren Leistung)"
+      },
+      "energy_consumption_meters": {
+        "name": "Verbrauch (Verfahren Zählerstände)"
+      },
+      "energy_grid_power": {
+        "name": "Energie aus dem Netz (Verfahren Leistung)"
+      },
+      "energy_grid_meters": {
+        "name": "Energie aus dem Netz (Verfahren Zählerstände)"
+      },
+      "energy_production_power": {
+        "name": "Erzeugung (Verfahren Leistung)"
+      },
+      "energy_production_meters": {
+        "name": "Erzeugung (Verfahren Zählerstände)"
       }
     }
   },

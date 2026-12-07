@@ -66,6 +66,36 @@
       },
       "energy_drawn": {
         "default": "mdi:transmission-tower-import"
+      },
+      "energy_grid_import_power": {
+        "default": "mdi:transmission-tower-import"
+      },
+      "energy_grid_import_meters": {
+        "default": "mdi:transmission-tower-import"
+      },
+      "energy_grid_export_power": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "energy_grid_export_meters": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "energy_consumption_power": {
+        "default": "mdi:home-lightning-bolt-outline"
+      },
+      "energy_consumption_meters": {
+        "default": "mdi:home-lightning-bolt-outline"
+      },
+      "energy_grid_power": {
+        "default": "mdi:transmission-tower-import"
+      },
+      "energy_grid_meters": {
+        "default": "mdi:transmission-tower-import"
+      },
+      "energy_production_power": {
+        "default": "mdi:solar-power"
+      },
+      "energy_production_meters": {
+        "default": "mdi:solar-power"
       }
     }
   }

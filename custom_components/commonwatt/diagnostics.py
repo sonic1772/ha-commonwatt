@@ -37,10 +37,13 @@ async def async_get_config_entry_diagnostics(
         "error": data.error if data else None,
         "missing": list(data.missing) if data else [],
         "result": asdict(data.result) if data and data.result else None,
-        "ledger": coordinator.ledger.as_dict(),
+        "energy_method": coordinator.method,
+        "ledger": coordinator.as_dict(),
+        "last_slice": asdict(coordinator.last_slice) if coordinator.last_slice else None,
         # implausible readings since start: power per entity, counters per account
         "rejected": {
             "power": dict(coordinator.reader.rejected),
-            "counters": dict(coordinator.ledger.rejected),
+            "counters": dict(coordinator.ledger_power.rejected),
+            "slice_counters": dict(coordinator.slicer.rejected),
         },
     }
