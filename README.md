@@ -79,9 +79,11 @@ Requires Home Assistant 2025.6 or newer. Brand images are shown from Home Assist
 
 **Meter:** name; type (*grid*, *sub meter*, *virtual*); parent meter; power sensor (W or kW); sign (*signed*: negative = feed-in, or *unsigned + direction from counters*); import and export energy counters (needed for unsigned meters and for matching the real readings); invert (for meters mounted the other way round); maximum power (readings above it are measurement errors, see *Plausibility checks*).
 
+**Meter** prices (grid meter only): *grid price* per kWh, optionally a *grid price entity* and a *new grid price* with its *valid-from* day (see *Costs and revenues*).
+
 **Party:** name; the meter that measures its consumption (one meter per party).
 
-**Source:** name; type (*PV*, *battery*, *other*); meter it is connected behind; power sensor (positive = production, battery: positive = discharging); invert; *private* with an owner, or *shared* with a rule and a share per party; maximum power; optional energy counters for production and for what the source draws itself (standby, charging). With a production counter the source's kWh are aligned with it every 5 minutes, which is recommended for calibrated PV meters. Optional battery power (charging positive) and charge level of a battery inside the source, e.g. the battery of a balcony plant; they are only shown in the dashboard card and do not change the calculation.
+**Source:** name; type (*PV*, *battery*, *other*); meter it is connected behind; power sensor (positive = production, battery: positive = discharging); invert; *private* with an owner, or *shared* with a rule and a share per party; maximum power; optional energy counters for production and for what the source draws itself (standby, charging). With a production counter the source's kWh are aligned with it every 5 minutes, which is recommended for calibrated PV meters. Optional battery power (charging positive) and charge level of a battery inside the source, e.g. the battery of a balcony plant; they are only shown in the dashboard card and do not change the calculation. Optional prices: *price for parties* per kWh a party receives from this source, and *feed-in tariff* per kWh the source feeds in, each with an optional entity and a new value with its valid-from day (see *Costs and revenues*).
 
 ## Supported meters
 
@@ -106,6 +108,24 @@ Per source: production, fed in.
 Per building: grid power, grid import and export, balance error (should stay near 0 W; larger values point to a wrong tree or a missing meter), estimated energy.
 
 Diagnostic sensors for comparing the two energy methods (see below): grid import and export per building, consumption and energy from grid per party, production per source, each once *(power method)* and once *(meter method)*. They are disabled by default; turn them on under the building's or party's device page.
+
+### Costs and revenues
+
+Every price is set in the currency of your Home Assistant installation per kWh: a fixed value, and optionally an entity (sensor, `input_number` or `number`) that wins while it has a usable value. With an entity, dynamic tariffs or a peak/off-peak helper work; prices in ct/kWh, …/kWh and …/MWh are recognised by the entity's unit. If the entity is unavailable, the fixed value applies.
+
+- **Grid price** (grid meter): what a kWh from the grid costs.
+- **Price for parties** (source): what a party pays per kWh it receives from a shared PV system, or the owner pays for its private balcony plant (e.g. to account for its purchase). Leave empty if the source is free.
+- **Feed-in tariff** (source): what is paid per kWh the source feeds into the grid.
+
+**Price changes ahead of time:** next to each fixed price you can enter a *new price* and the day it is *valid from*. Until that day the current price applies, from 00:00 local time on that day the new one; costs booked before stay as they are. Once it applies you can move it into the main field and clear the two fields, or simply leave it; there is one pending change per price.
+
+Sensors appear only where a price is set (`monetary`, state class `total`):
+
+- Per party: *electricity cost* (total), *grid cost*, *cost <source>* for each priced source that can supply it.
+- Per source: *revenue from parties* and *feed-in revenue*.
+- Per building: *grid import cost*.
+
+Whenever the energy totals grow, the growth is priced at the price valid at that moment, so a changed price only applies from then on and dynamic tariffs are charged per tick. Costs count from when prices are set; energy booked before is not charged retroactively, and energy booked while a price was missing stays uncharged.
 
 ### Matching the real meters
 
@@ -173,7 +193,8 @@ actions:
 - One virtual (remainder) meter per parent.
 - Battery energy is booked to its owner directly; the origin of stored energy (PV or grid) is not tracked yet.
 - The live split is only as good as the slowest power sensor. Meters that update rarely make the balance error jump.
-- No prices or costs yet.
+- No standing charge (monthly base fee) and no per-party grid price yet; one grid price applies to all parties.
+- Prices are set on the integration page (sub entries *Meter* / *Source*) or via the panel's WebSocket API; the panel's editor does not show them yet.
 
 ## Troubleshooting
 
@@ -202,7 +223,7 @@ CommonWatt follows the [Home Assistant integration quality scale](https://develo
 1. **Core** – meter tree, parties, sources, power distribution *(this release)*
 2. **Energy** – kWh per party matching the real meter readings, spike filter, outage handling
 3. **Batteries** – origin bookkeeping and mixed price of stored energy
-4. **Prices** – grid price per party (fixed, time-of-use, entity), price history, costs
+4. **Prices** – grid price and per-source prices and feed-in tariffs (fixed or entity), costs per party *(done)*; next: standing charge, per-party grid price, price fields in the panel
 5. **Monitoring** – meter health sensors, built-in notifications (pick your phone in the panel, tick what to be told about: meter offline, balance off, …) and Repairs entries
 
 ## Disclaimer

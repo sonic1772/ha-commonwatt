@@ -21,12 +21,15 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_EXPORT_ENERGY,
     CONF_IMPORT_ENERGY,
     CONF_CONSUMPTION_ENERGY,
     CONF_ENERGY_METHOD,
+    CONF_FEED_IN_PRICE,
+    CONF_FEED_IN_PRICE_ENTITY,
     CONF_INVERT,
     CONF_KIND,
     CONF_MAX_POWER,
@@ -36,6 +39,8 @@ from .const import (
     CONF_PARENT,
     CONF_POWER_ENTITY,
     CONF_POWER_MODE,
+    CONF_PRICE,
+    CONF_PRICE_ENTITY,
     CONF_PRODUCTION_ENERGY,
     CONF_RULE,
     CONF_SHARES,
@@ -49,11 +54,13 @@ from .const import (
     ENERGY_METHOD_METERS,
     ENERGY_METHOD_POWER,
     NO_PARENT,
+    PRICE_CHANGES,
     POWER_MODE_UNSIGNED,
     SUBENTRY_METER,
     SUBENTRY_PARTY,
     SUBENTRY_SOURCE,
 )
+from .costs import CostBook, PricePlan, SourcePrices, fixed_price, price_factor
 from .energy import Ledger, SourceCounters
 from .metered import NodeReading, Slice, Slicer
 from .engine import (
@@ -242,6 +249,23 @@ class InputReader:
         except ValueError:
             return None
 
+    def price(self, data: dict[str, Any], fixed_key: str, entity_key: str) -> float | None:
+        """Price per kWh of a node: the price entity while it has a value, else the fixed price.
+
+        The fixed price is the new one once its valid-from day has begun.
+        """
+        entity_id = data.get(entity_key)
+        state = self.hass.states.get(entity_id) if entity_id else None
+        if state is not None:
+            try:
+                value = float(state.state)
+            except ValueError:
+                pass
+            else:
+                return value * price_factor(state.attributes.get("unit_of_measurement"))
+        next_key, from_key = PRICE_CHANGES[fixed_key]
+        return fixed_price(data, fixed_key, next_key, from_key, dt_util.now().date())
+
     def grid_sign(self, node_id: str, data: dict[str, Any], *, remember: bool = True) -> float:
         """Direction of an unsigned grid meter from its energy counters."""
         direction = self._directions.get(node_id, _Direction())
@@ -340,6 +364,8 @@ class CommonWattCoordinator(DataUpdateCoordinator[CommonWattData]):
         self.ledger_meters = Ledger()
         self.slicer = Slicer(length=self.slice_seconds)
         self.last_slice: Slice | None = None
+        # money on top of the shown ledger
+        self.costs = CostBook()
         self._snapshot: dict[str, float] = {}
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
@@ -387,6 +413,7 @@ class CommonWattCoordinator(DataUpdateCoordinator[CommonWattData]):
             else self.ledger_power.copy_totals()
         )
         self.slicer = Slicer.from_dict(stored.get("slicer"), self.slice_seconds)
+        self.costs = CostBook.from_dict(stored.get("costs"))
         snapshot = stored.get("snapshot")
         if stored.get("method") == self.method and isinstance(snapshot, dict):
             self._snapshot = {k: float(v) for k, v in snapshot.items()}
@@ -403,11 +430,31 @@ class CommonWattCoordinator(DataUpdateCoordinator[CommonWattData]):
             "meters": self.ledger_meters.as_dict(),
             "slicer": self.slicer.as_dict(),
             "snapshot": self._snapshot,
+            "costs": self.costs.as_dict(),
         }
 
     async def async_save(self) -> None:
         """Write the energy totals now (on unload)."""
         await self._store.async_save(self.as_dict())
+
+    def price_plan(self) -> PricePlan:
+        """Prices valid now: grid price of the grid meter, prices of every source."""
+        grid: float | None = None
+        sources: dict[str, SourcePrices] = {}
+        for node in self.nodes:
+            data = node["data"]
+            if node["type"] == SUBENTRY_METER and data.get(CONF_KIND) == MeterKind.GRID:
+                grid = self.reader.price(data, CONF_PRICE, CONF_PRICE_ENTITY)
+            elif node["type"] == SUBENTRY_SOURCE:
+                private = data.get(CONF_OWNERSHIP) != Ownership.SHARED
+                sources[node["id"]] = SourcePrices(
+                    price=self.reader.price(data, CONF_PRICE, CONF_PRICE_ENTITY),
+                    feed_in=self.reader.price(data, CONF_FEED_IN_PRICE, CONF_FEED_IN_PRICE_ENTITY),
+                    owner=data.get(CONF_OWNER) if private else None,
+                )
+        return PricePlan(
+            parties=tuple(p.id for p in self.topology.parties), grid=grid, sources=sources
+        )
 
     def _source_counters(self) -> dict[str, SourceCounters]:
         counters: dict[str, SourceCounters] = {}
@@ -519,6 +566,7 @@ class CommonWattCoordinator(DataUpdateCoordinator[CommonWattData]):
         chosen = self.ledger_for(self.method).totals
         self.ledger.add_increase(self._snapshot, chosen)
         self._snapshot = dict(chosen)
+        self.costs.update(self.ledger.totals, self.price_plan())
         self._store.async_delay_save(self.as_dict, 60)
         self._report(data)
         return data

@@ -28,12 +28,20 @@ from .const import (
     CONF_METER,
     CONF_MIN_CHANGE,
     CONF_ENERGY_METHOD,
+    CONF_FEED_IN_PRICE,
+    CONF_FEED_IN_PRICE_ENTITY,
+    CONF_FEED_IN_PRICE_FROM,
+    CONF_FEED_IN_PRICE_NEXT,
     CONF_SLICE_SECONDS,
     CONF_OWNER,
     CONF_OWNERSHIP,
     CONF_PARENT,
     CONF_POWER_ENTITY,
     CONF_POWER_MODE,
+    CONF_PRICE,
+    CONF_PRICE_ENTITY,
+    CONF_PRICE_FROM,
+    CONF_PRICE_NEXT,
     CONF_RULE,
     CONF_SHARES,
     CONF_SOURCE_KIND,
@@ -56,6 +64,15 @@ NEW_PREFIX = "new:"
 
 _ENTITY = vol.Any(None, "", cv.entity_id)
 
+
+def _day(value: Any) -> str:
+    """A valid-from day as YYYY-MM-DD (kept as text in the sub entry)."""
+    return cv.date(value).isoformat()
+
+
+_DAY = vol.Any(None, "", _day)
+_PRICE = vol.Any(None, "", vol.All(vol.Coerce(float), vol.Range(min=-10, max=10)))
+
 METER_DATA = vol.Schema(
     {
         vol.Required(CONF_KIND): vol.In([k.value for k in MeterKind]),
@@ -68,6 +85,10 @@ METER_DATA = vol.Schema(
         vol.Optional(CONF_EXPORT_ENERGY): _ENTITY,
         vol.Optional(CONF_INVERT, default=False): bool,
         vol.Optional(CONF_MAX_POWER): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=1))),
+        vol.Optional(CONF_PRICE): _PRICE,
+        vol.Optional(CONF_PRICE_ENTITY): _ENTITY,
+        vol.Optional(CONF_PRICE_NEXT): _PRICE,
+        vol.Optional(CONF_PRICE_FROM): _DAY,
     }
 )
 PARTY_DATA = vol.Schema({vol.Required(CONF_METER): str})
@@ -88,6 +109,14 @@ SOURCE_DATA = vol.Schema(
         vol.Optional(CONF_CONSUMPTION_ENERGY): _ENTITY,
         vol.Optional(CONF_BATTERY_POWER): _ENTITY,
         vol.Optional(CONF_BATTERY_SOC): _ENTITY,
+        vol.Optional(CONF_PRICE): _PRICE,
+        vol.Optional(CONF_PRICE_ENTITY): _ENTITY,
+        vol.Optional(CONF_FEED_IN_PRICE): _PRICE,
+        vol.Optional(CONF_FEED_IN_PRICE_ENTITY): _ENTITY,
+        vol.Optional(CONF_PRICE_NEXT): _PRICE,
+        vol.Optional(CONF_PRICE_FROM): _DAY,
+        vol.Optional(CONF_FEED_IN_PRICE_NEXT): _PRICE,
+        vol.Optional(CONF_FEED_IN_PRICE_FROM): _DAY,
     }
 )
 _SCHEMAS = {SUBENTRY_METER: METER_DATA, SUBENTRY_PARTY: PARTY_DATA, SUBENTRY_SOURCE: SOURCE_DATA}

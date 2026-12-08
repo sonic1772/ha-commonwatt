@@ -25,6 +25,8 @@ from .const import (
     CONF_IMPORT_ENERGY,
     CONF_CONSUMPTION_ENERGY,
     CONF_ENERGY_METHOD,
+    CONF_FEED_IN_PRICE,
+    CONF_FEED_IN_PRICE_ENTITY,
     CONF_INVERT,
     CONF_MAX_POWER,
     CONF_PRODUCTION_ENERGY,
@@ -37,6 +39,8 @@ from .const import (
     CONF_PARENT,
     CONF_POWER_ENTITY,
     CONF_POWER_MODE,
+    CONF_PRICE,
+    CONF_PRICE_ENTITY,
     CONF_RULE,
     CONF_SHARES,
     CONF_SLICE_SECONDS,
@@ -51,6 +55,7 @@ from .const import (
     ENERGY_METHOD_METERS,
     ENERGY_METHOD_POWER,
     NO_PARENT,
+    PRICE_CHANGES,
     POWER_MODE_SIGNED,
     POWER_MODE_UNSIGNED,
     SOURCE_KIND_BATTERY,
@@ -77,6 +82,51 @@ MAX_POWER = selector.NumberSelector(
     )
 )
 
+PRICE_ENTITY = selector.EntitySelector(
+    selector.EntitySelectorConfig(domain=["sensor", "input_number", "number"])
+)
+
+
+def _price(currency: str) -> selector.NumberSelector:
+    """Price per kWh in the currency of the installation."""
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=-10, max=10, step="any", unit_of_measurement=f"{currency}/kWh",
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
+
+
+def _price_fields(
+    data: dict[str, Any], currency: str, pairs: tuple[tuple[str, str], ...]
+) -> dict[Any, Any]:
+    """Optional fixed price and price entity fields, filled with the current values."""
+    fields: dict[Any, Any] = {}
+    for fixed_key, entity_key in pairs:
+        fields[vol.Optional(fixed_key, description={"suggested_value": data.get(fixed_key)})] = (
+            _price(currency)
+        )
+        fields[vol.Optional(entity_key, description={"suggested_value": data.get(entity_key)})] = (
+            PRICE_ENTITY
+        )
+        next_key, from_key = PRICE_CHANGES[fixed_key]
+        fields[vol.Optional(next_key, description={"suggested_value": data.get(next_key)})] = (
+            _price(currency)
+        )
+        fields[vol.Optional(from_key, description={"suggested_value": data.get(from_key)})] = (
+            selector.DateSelector()
+        )
+    return fields
+
+
+def _check_price_changes(user_input: dict[str, Any], errors: dict[str, str]) -> None:
+    """A new price needs its valid-from day and the other way round."""
+    for next_key, from_key in PRICE_CHANGES.values():
+        has_next = user_input.get(next_key) not in (None, "")
+        has_from = bool(user_input.get(from_key))
+        if has_next != has_from:
+            errors[from_key if has_next else next_key] = "price_change_incomplete"
+
 
 def _select(options: list[str], key: str) -> selector.SelectSelector:
     return selector.SelectSelector(
@@ -98,6 +148,11 @@ def _choice_selector(options: list[selector.SelectOptionDict]) -> selector.Selec
     return selector.SelectSelector(
         selector.SelectSelectorConfig(options=options, mode=selector.SelectSelectorMode.DROPDOWN)
     )
+
+SOURCE_PRICE_KEYS = (
+    CONF_PRICE, CONF_PRICE_ENTITY, CONF_FEED_IN_PRICE, CONF_FEED_IN_PRICE_ENTITY,
+    *(key for pair in PRICE_CHANGES.values() for key in pair),
+)
 
 
 class CommonWattConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -249,6 +304,7 @@ class MeterSubentryFlow(_Base):
                 and not (user_input.get(CONF_IMPORT_ENERGY) and user_input.get(CONF_EXPORT_ENERGY))
             ):
                 errors[CONF_POWER_MODE] = "counters_required"
+            _check_price_changes(user_input, errors)
             if not errors:
                 name = user_input.pop(CONF_NAME)
                 return self._finish(name, user_input)
@@ -284,6 +340,7 @@ class MeterSubentryFlow(_Base):
             vol.Optional(
                 CONF_MAX_POWER, description={"suggested_value": data.get(CONF_MAX_POWER)}
             ): MAX_POWER,
+            **_price_fields(data, self.hass.config.currency, ((CONF_PRICE, CONF_PRICE_ENTITY),)),
         }
         return self.async_show_form(step_id="user", data_schema=vol.Schema(schema), errors=errors)
 
@@ -343,19 +400,25 @@ class SourceSubentryFlow(_Base):
         parties = _choices(entry, SUBENTRY_PARTY)
         if not meters or not parties:
             return self.async_abort(reason="no_meters_or_parties")
+        errors: dict[str, str] = {}
         if user_input is not None:
+            _check_price_changes(user_input, errors)
+        if user_input is not None and not errors:
             self._title = user_input.pop(CONF_NAME)
             self._data = {**data, **user_input}
             # an optional field left empty clears the old value
             for key in (
                 CONF_MAX_POWER, CONF_PRODUCTION_ENERGY, CONF_CONSUMPTION_ENERGY,
-                CONF_BATTERY_POWER, CONF_BATTERY_SOC,
+                CONF_BATTERY_POWER, CONF_BATTERY_SOC, *SOURCE_PRICE_KEYS,
             ):
                 if key not in user_input:
                     self._data.pop(key, None)
             if user_input[CONF_OWNERSHIP] == Ownership.PRIVATE:
                 return await self.async_step_private()
             return await self.async_step_shared()
+        if user_input is not None:
+            data = {**data, **user_input}
+            title = user_input.get(CONF_NAME, title)
         schema = vol.Schema(
             {
                 vol.Required(CONF_NAME, default=title): str,
@@ -384,6 +447,11 @@ class SourceSubentryFlow(_Base):
                     CONF_BATTERY_SOC,
                     description={"suggested_value": data.get(CONF_BATTERY_SOC)},
                 ): SOC_ENTITY,
+                **_price_fields(
+                    data, self.hass.config.currency,
+                    ((CONF_PRICE, CONF_PRICE_ENTITY),
+                     (CONF_FEED_IN_PRICE, CONF_FEED_IN_PRICE_ENTITY)),
+                ),
                 vol.Required(CONF_METER, default=data.get(CONF_METER, meters[0]["value"])):
                     _choice_selector(meters),
                 vol.Required(
@@ -391,7 +459,7 @@ class SourceSubentryFlow(_Base):
                 ): _select([o.value for o in Ownership], "ownership"),
             }
         )
-        return self.async_show_form(step_id="user", data_schema=schema)
+        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
     async_step_reconfigure = async_step_user
 

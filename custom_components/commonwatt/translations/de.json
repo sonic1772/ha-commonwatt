@@ -62,13 +62,21 @@
             "import_energy_entity": "Zählerstand Bezug",
             "export_energy_entity": "Zählerstand Einspeisung",
             "invert": "Vorzeichen umkehren",
-            "max_power": "Höchstleistung"
+            "max_power": "Höchstleistung",
+            "price": "Netzpreis",
+            "price_entity": "Netzpreis-Entität",
+            "price_next": "Neuer Netzpreis",
+            "price_from": "Neuer Netzpreis gültig ab"
           },
           "data_description": {
             "power_entity": "Fluss in diesen Zähler in W. Bei virtuellen Zählern nicht nötig.",
             "power_mode": "„Ohne Vorzeichen“ nur wählen, wenn der Zähler die Leistung ohne Vorzeichen meldet. Die Richtung kommt dann aus den Zählerständen.",
             "invert": "Einschalten, wenn der Sensor Bezug als negativen Wert meldet.",
-            "max_power": "Höchste Leistung, die dieses Gerät wirklich erreichen kann, in W. Größere Werte gelten als Fehlmessung und werden verworfen. Leer: 100 kW."
+            "max_power": "Höchste Leistung, die dieses Gerät wirklich erreichen kann, in W. Größere Werte gelten als Fehlmessung und werden verworfen. Leer: 100 kW.",
+            "price": "Nur beim Netzzähler: was eine kWh aus dem Netz kostet (Arbeitspreis inkl. Steuern). Gilt für die Kostensensoren aller Parteien.",
+            "price_entity": "Optional: Sensor oder Helfer mit dem aktuellen Preis (dynamischer Tarif, HT/NT). Hat Vorrang vor dem festen Preis, solange er einen Wert hat. ct/kWh, …/kWh und …/MWh werden erkannt.",
+            "price_next": "Optional: eine Preisänderung im Voraus. Ersetzt den Netzpreis ab Beginn des Gültig-ab-Tages.",
+            "price_from": "Tag, ab dem der neue Preis gilt (00:00 Uhr Ortszeit)."
           }
         }
       },
@@ -78,7 +86,8 @@
         "parent_required": "Wähle einen Elternzähler.",
         "virtual_exists": "Dieser Elternzähler hat schon einen virtuellen Zähler.",
         "power_required": "Für diesen Zählertyp ist ein Leistungssensor nötig.",
-        "counters_required": "Leistung ohne Vorzeichen braucht beide Zählerstände."
+        "counters_required": "Leistung ohne Vorzeichen braucht beide Zählerstände.",
+        "price_change_incomplete": "Neuen Preis bitte zusammen mit dem Gültig-ab-Tag eintragen."
       },
       "abort": {
         "reconfigure_successful": "Zähler gespeichert."
@@ -129,7 +138,15 @@
             "production_energy_entity": "Zählerstand Erzeugung",
             "consumption_energy_entity": "Zählerstand Bezug",
             "battery_power_entity": "Akku-Leistung",
-            "battery_soc_entity": "Akku-Ladestand"
+            "battery_soc_entity": "Akku-Ladestand",
+            "price": "Preis für Parteien",
+            "price_entity": "Preis-Entität für Parteien",
+            "feed_in_price": "Einspeisevergütung",
+            "feed_in_price_entity": "Entität Einspeisevergütung",
+            "price_next": "Neuer Preis für Parteien",
+            "price_from": "Neuer Preis gültig ab",
+            "feed_in_price_next": "Neue Einspeisevergütung",
+            "feed_in_price_from": "Neue Einspeisevergütung gültig ab"
           },
           "data_description": {
             "power_entity": "Erzeugung in W. Akkus: Entladen positiv, Laden negativ.",
@@ -139,7 +156,15 @@
             "production_energy_entity": "Optional: Zähler der Energie, die die Quelle geliefert hat (kWh). CommonWatt gleicht seine eigenen Werte alle 5 Minuten damit ab.",
             "consumption_energy_entity": "Optional: Zähler der Energie, die die Quelle selbst gezogen hat, z. B. Standby oder Laden (kWh).",
             "battery_power_entity": "Optional: Leistung eines Akkus in dieser Quelle in W, Laden positiv, Entladen negativ. Nur zur Anzeige in der Stromfluss-Kachel, nicht für die Berechnung.",
-            "battery_soc_entity": "Optional: Ladestand dieses Akkus in %. Nur zur Anzeige in der Stromfluss-Kachel."
+            "battery_soc_entity": "Optional: Ladestand dieses Akkus in %. Nur zur Anzeige in der Stromfluss-Kachel.",
+            "price": "Optional: was eine Partei je kWh aus dieser Quelle zahlt. Leer: die Quelle wird nicht berechnet.",
+            "price_entity": "Optional: Sensor oder Helfer mit dem aktuellen Preis. Hat Vorrang vor dem festen Preis, solange er einen Wert hat.",
+            "feed_in_price": "Optional: was je kWh gezahlt wird, die diese Quelle ins Netz einspeist.",
+            "feed_in_price_entity": "Optional: Sensor oder Helfer mit der aktuellen Vergütung. Hat Vorrang vor dem festen Wert, solange er einen Wert hat.",
+            "price_next": "Optional: eine Preisänderung im Voraus, gilt ab dem Gültig-ab-Tag.",
+            "price_from": "Tag, ab dem der neue Preis gilt (00:00 Uhr Ortszeit).",
+            "feed_in_price_next": "Optional: eine Änderung der Vergütung im Voraus, gilt ab dem Gültig-ab-Tag.",
+            "feed_in_price_from": "Tag, ab dem die neue Vergütung gilt (00:00 Uhr Ortszeit)."
           }
         },
         "private": {
@@ -157,7 +182,8 @@
         }
       },
       "error": {
-        "no_shares": "Mindestens eine Partei braucht einen Anteil über 0."
+        "no_shares": "Mindestens eine Partei braucht einen Anteil über 0.",
+        "price_change_incomplete": "Neuen Preis bitte zusammen mit dem Gültig-ab-Tag eintragen."
       },
       "abort": {
         "no_meters_or_parties": "Lege zuerst mindestens einen Zähler und eine Partei an.",
@@ -303,6 +329,24 @@
       },
       "energy_production_meters": {
         "name": "Erzeugung (Verfahren Zählerstände)"
+      },
+      "cost_grid_import": {
+        "name": "Kosten Netzbezug"
+      },
+      "cost_total": {
+        "name": "Stromkosten"
+      },
+      "cost_grid": {
+        "name": "Kosten Netzstrom"
+      },
+      "cost_source": {
+        "name": "Kosten {source}"
+      },
+      "revenue_sales": {
+        "name": "Erlös von Parteien"
+      },
+      "revenue_feed_in": {
+        "name": "Erlös Einspeisung"
       }
     }
   },

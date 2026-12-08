@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,15 +18,25 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
+    CONF_FEED_IN_PRICE,
+    CONF_FEED_IN_PRICE_ENTITY,
+    CONF_KIND,
+    CONF_OWNER,
+    CONF_OWNERSHIP,
+    CONF_PRICE,
+    CONF_PRICE_ENTITY,
     DOMAIN,
+    PRICE_CHANGES,
     ENERGY_METHOD_METERS,
     ENERGY_METHOD_POWER,
+    SUBENTRY_METER,
     SUBENTRY_PARTY,
     SUBENTRY_SOURCE,
 )
+from .costs import COST_GRID_IMPORT, party_cost_key, source_money_key
 from .coordinator import CommonWattConfigEntry, CommonWattCoordinator
 from .energy import ESTIMATED, GRID_EXPORT, GRID_IMPORT, party_key, source_key
-from .engine import Ownership, PartyResult, Result, SourceResult
+from .engine import MeterKind, Ownership, PartyResult, Result, SourceResult
 from .entity import CommonWattEntity
 
 # calculation runs in the coordinator; entities never poll
@@ -77,6 +87,16 @@ def _energy(key: str, **kwargs: Any) -> dict[str, Any]:
         "suggested_display_precision": 2,
         **kwargs,
     }
+
+
+def _priced(data: Mapping[str, Any], fixed_key: str, entity_key: str) -> bool:
+    """Whether a price is configured (fixed, entity or a change ahead)."""
+    upcoming = PRICE_CHANGES[fixed_key][0]
+    return (
+        data.get(fixed_key) not in (None, "")
+        or data.get(upcoming) not in (None, "")
+        or bool(data.get(entity_key))
+    )
 
 
 def _power(key: str, **kwargs: Any) -> dict[str, Any]:
@@ -139,6 +159,22 @@ async def async_setup_entry(
 
     shared_sources = [s for s in coordinator.topology.sources if s.ownership is Ownership.SHARED]
 
+    # money sensors only where a price is configured
+    grid_priced = any(
+        _priced(sub.data, CONF_PRICE, CONF_PRICE_ENTITY)
+        for sub in entry.subentries.values()
+        if sub.subentry_type == SUBENTRY_METER and sub.data.get(CONF_KIND) == MeterKind.GRID
+    )
+    priced_sources = {
+        sub_id: sub for sub_id, sub in entry.subentries.items()
+        if sub.subentry_type == SUBENTRY_SOURCE
+        and _priced(sub.data, CONF_PRICE, CONF_PRICE_ENTITY)
+    }
+    if grid_priced:
+        async_add_entities(
+            [CostSensor(coordinator, building, None, "cost_grid_import", COST_GRID_IMPORT)]
+        )
+
     for sub_id, sub in entry.subentries.items():
         device = DeviceInfo(
             identifiers={(DOMAIN, f"{entry.entry_id}_{sub_id}")},
@@ -178,6 +214,27 @@ async def async_setup_entry(
                              placeholders={"source": source.name})
                 for source in shared_sources
             )
+            supplying = {
+                src_id: src for src_id, src in priced_sources.items()
+                if src.data.get(CONF_OWNERSHIP) == Ownership.SHARED
+                or src.data.get(CONF_OWNER) == sub_id
+            }
+            if grid_priced or supplying:
+                entities.append(
+                    CostSensor(coordinator, device, sub_id, "cost_total",
+                               party_cost_key(sub_id, "total"))
+                )
+            if grid_priced:
+                entities.append(
+                    CostSensor(coordinator, device, sub_id, "cost_grid",
+                               party_cost_key(sub_id, "grid"))
+                )
+            entities.extend(
+                CostSensor(coordinator, device, sub_id, f"cost_source_{src_id}",
+                           party_cost_key(sub_id, f"source:{src_id}"),
+                           translation_key="cost_source", placeholders={"source": src.title})
+                for src_id, src in supplying.items()
+            )
         elif sub.subentry_type == SUBENTRY_SOURCE:
             entities.extend(
                 SourceSensor(coordinator, device, sub_id, desc) for desc in SOURCE_SENSORS
@@ -196,6 +253,16 @@ async def async_setup_entry(
                 _compare(coordinator, device, sub_id, "energy_production",
                          [source_key(sub_id, "production")])
             )
+            if sub_id in priced_sources:
+                entities.append(
+                    CostSensor(coordinator, device, sub_id, "revenue_sales",
+                               source_money_key(sub_id, "sales"))
+                )
+            if _priced(sub.data, CONF_FEED_IN_PRICE, CONF_FEED_IN_PRICE_ENTITY):
+                entities.append(
+                    CostSensor(coordinator, device, sub_id, "revenue_feed_in",
+                               source_money_key(sub_id, "feed_in"))
+                )
         if entities:
             async_add_entities(entities, config_subentry_id=sub_id)
 
@@ -347,3 +414,46 @@ class EnergySensor(_Base):
     def native_value(self) -> float:
         ledger = self.coordinator.ledger_for(self._method)
         return round(sum(ledger.value(a) for a in self._accounts) / 1000, 4)
+
+
+class CostSensor(_Base):
+    """Money (cost or revenue) booked on one account of the cost book.
+
+    Uses the currency set in Home Assistant's general settings. Like the
+    energy sensors it stays available while live values are missing.
+    """
+
+    _is_energy = True  # written on a change of at least 0.01
+
+    def __init__(
+        self,
+        coordinator: CommonWattCoordinator,
+        device: DeviceInfo,
+        owner_id: str | None,
+        key: str,
+        account: str,
+        *,
+        translation_key: str | None = None,
+        placeholders: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(coordinator, device)
+        self.entity_description = SensorEntityDescription(
+            key=key,
+            translation_key=translation_key or key,
+            translation_placeholders=placeholders,
+            device_class=SensorDeviceClass.MONETARY,
+            state_class=SensorStateClass.TOTAL,
+            native_unit_of_measurement=coordinator.hass.config.currency,
+            suggested_display_precision=2,
+        )
+        entry_id = coordinator.config_entry.entry_id
+        self._attr_unique_id = f"{entry_id}_{owner_id}_{key}" if owner_id else f"{entry_id}_{key}"
+        self._account = account
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    @property
+    def native_value(self) -> float:
+        return round(self.coordinator.costs.value(self._account), 4)
