@@ -15,6 +15,8 @@ from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import (
+    CONF_BATTERY_POWER,
+    CONF_BATTERY_SOC,
     CONF_EXPORT_ENERGY,
     CONF_IMPORT_ENERGY,
     CONF_INVERT,
@@ -84,6 +86,8 @@ SOURCE_DATA = vol.Schema(
         vol.Optional(CONF_MAX_POWER): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=1))),
         vol.Optional(CONF_PRODUCTION_ENERGY): _ENTITY,
         vol.Optional(CONF_CONSUMPTION_ENERGY): _ENTITY,
+        vol.Optional(CONF_BATTERY_POWER): _ENTITY,
+        vol.Optional(CONF_BATTERY_SOC): _ENTITY,
     }
 )
 _SCHEMAS = {SUBENTRY_METER: METER_DATA, SUBENTRY_PARTY: PARTY_DATA, SUBENTRY_SOURCE: SOURCE_DATA}
@@ -117,8 +121,36 @@ def _result_payload(data: CommonWattData | None) -> dict[str, Any]:
     return {"result": result, "missing": data.missing, "error": data.error}
 
 
+def _number(hass: HomeAssistant, entity_id: str | None) -> float | None:
+    """Current numeric state of an entity, None when unknown."""
+    state = hass.states.get(entity_id) if entity_id else None
+    if state is None:
+        return None
+    try:
+        return float(state.state)
+    except ValueError:
+        return None
+
+
+def _storage_payload(hass: HomeAssistant, nodes: list[dict[str, Any]]) -> dict[str, Any]:
+    """Battery power (charging +) and charge level of sources that have one."""
+    storage: dict[str, Any] = {}
+    for node in nodes:
+        data = node["data"]
+        if node["type"] != SUBENTRY_SOURCE or not (
+            data.get(CONF_BATTERY_POWER) or data.get(CONF_BATTERY_SOC)
+        ):
+            continue
+        storage[node["id"]] = {
+            "power": _number(hass, data.get(CONF_BATTERY_POWER)),
+            "soc": _number(hass, data.get(CONF_BATTERY_SOC)),
+        }
+    return storage
+
+
 def _entry_payload(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     coordinator = entry.runtime_data if entry.state is ConfigEntryState.LOADED else None
+    nodes = nodes_from_entry(entry)
     registry = er.async_get(hass)
     entities = {
         e.unique_id: e.entity_id
@@ -134,8 +166,9 @@ def _entry_payload(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
                 CONF_ENERGY_METHOD, CONF_SLICE_SECONDS,
             )
         },
-        "nodes": nodes_from_entry(entry),
+        "nodes": nodes,
         "live": _result_payload(coordinator.data if coordinator else None),
+        "storage": _storage_payload(hass, nodes),
         "entities": entities,
     }
 

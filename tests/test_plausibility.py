@@ -154,11 +154,14 @@ async def test_source_form_fields_and_clearing(hass: HomeAssistant) -> None:
     result = await hass.config_entries.subentries.async_configure(result["flow_id"], {
         "name": "BK", "source_kind": "pv", "ownership": "private", "meter": grid_id,
         "power_entity": "sensor.hz", "invert": True, "max_power": 3000,
-        "production_energy_entity": "sensor.hz"})
+        "production_energy_entity": "sensor.hz", "battery_power_entity": "sensor.hz",
+        "battery_soc_entity": "sensor.soc"})
     result = await hass.config_entries.subentries.async_configure(result["flow_id"], {"owner": party_id})
     await hass.async_block_till_done()
     sub = next(v for v in entry.subentries.values() if v.title == "BK")
     assert sub.data["max_power"] == 3000 and sub.data["production_energy_entity"] == "sensor.hz"
+    assert sub.data["battery_power_entity"] == "sensor.hz"
+    assert sub.data["battery_soc_entity"] == "sensor.soc"
     # reconfigure without the optional fields clears them
     result = await hass.config_entries.subentries.async_init(
         (entry.entry_id, "source"),
@@ -170,6 +173,7 @@ async def test_source_form_fields_and_clearing(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     sub = next(v for v in entry.subentries.values() if v.title == "BK")
     assert "max_power" not in sub.data and "production_energy_entity" not in sub.data
+    assert "battery_power_entity" not in sub.data and "battery_soc_entity" not in sub.data
 
 
 async def test_no_warning_while_starting(hass: HomeAssistant, caplog) -> None:

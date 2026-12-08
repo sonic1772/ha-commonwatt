@@ -145,3 +145,38 @@ async def test_dashboard_users_can_read_but_not_edit(
     msg = await client.receive_json()
     assert not msg["success"]
     assert msg["error"]["code"] == "unauthorized"
+
+
+async def test_battery_of_a_source_is_listed(hass: HomeAssistant, hass_ws_client) -> None:
+    """Battery power and charge level of a source go along with the building."""
+    entry = await _setup(hass)
+    grid_id = next(iter(entry.subentries))
+    hass.states.async_set("sensor.bat_power", "170", W)
+    hass.states.async_set("sensor.bat_soc", "98.5", {"unit_of_measurement": "%"})
+    hass.states.async_set("sensor.soc_broken", "unavailable")
+    nodes = _house(grid_id)
+    nodes.append({"id": "new:bk", "type": "source", "title": "Balkon",
+                  "data": {"power_entity": "sensor.pv", "meter": "new:hw", "ownership": "private",
+                           "owner": "new:h", "battery_power_entity": "sensor.bat_power",
+                           "battery_soc_entity": "sensor.bat_soc"}})
+    nodes.append({"id": "new:b2", "type": "source", "title": "Zweiter Akku",
+                  "data": {"power_entity": "sensor.pv", "meter": "new:hw", "ownership": "private",
+                           "owner": "new:h", "battery_soc_entity": "sensor.soc_broken",
+                           "battery_power_entity": ""}})
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": "commonwatt/apply", "entry_id": entry.entry_id, "nodes": nodes}
+    )
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    ids = msg["result"]["ids"]
+    await hass.async_block_till_done()
+    assert "battery_power_entity" not in entry.subentries[ids["new:b2"]].data
+
+    await client.send_json_auto_id({"type": "commonwatt/list"})
+    msg = await client.receive_json()
+    storage = msg["result"][0]["storage"]
+    assert storage == {
+        ids["new:bk"]: {"power": 170.0, "soc": 98.5},
+        ids["new:b2"]: {"power": None, "soc": None},
+    }

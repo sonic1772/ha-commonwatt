@@ -1,13 +1,17 @@
 /*
- * CommonWatt card for dashboards: the meter tree with live values and
- * metro-style power-flow lines, read-only, like the tree in the CommonWatt panel.
+ * CommonWatt card for dashboards: live power flow of a building in three
+ * tiers. The grid sits on top and feeds the units from above; the units sit
+ * in the middle; the building's own sources (and the battery of a private
+ * source) sit below and feed the units from underneath. Only feed-in to the
+ * grid leaves that order: it runs up along the outer edge. All lines are
+ * orthogonal on fixed lanes, their width shows the power.
  *
  *   type: custom:commonwatt-flow-card
  *   entry_id: <optional, first building if left out>
  *   title: <optional>
  */
 
-import { cwLanes, cwMetroSvg, cwMetroCss } from "./commonwatt-lines.js";
+import { cwMetroCss } from "./commonwatt-lines.js";
 
 // Material Design Icons (Apache 2.0), https://pictogrammers.com
 const CW_ICONS = {
@@ -24,10 +28,12 @@ const CW_ICONS = {
 const CARD_TEXT = {
   de: { grid: "Netz", import: "Bezug", export: "Einspeisung", noData: "Keine Live-Werte", charging: "lädt",
         shared: "gemeinsam", private: "privat", computed: "berechnet", own: "eigen", pv: "PV", feedIn: "Einspeisung",
-        balanceOk: "Bilanz geht auf", balanceOff: "Bilanz weicht ab", missing: "keine Daten" },
+        balanceOk: "Bilanz geht auf", balanceOff: "Bilanz weicht ab", missing: "keine Daten",
+        battery: "Akku", discharging: "entlädt", idle: "ruht" },
   en: { grid: "Grid", import: "import", export: "export", noData: "No live values", charging: "charging",
         shared: "shared", private: "private", computed: "calculated", own: "own", pv: "PV", feedIn: "Fed in",
-        balanceOk: "Balance adds up", balanceOff: "Balance is off", missing: "no data" },
+        balanceOk: "Balance adds up", balanceOff: "Balance is off", missing: "no data",
+        battery: "Battery", discharging: "discharging", idle: "idle" },
 };
 
 const cwEsc = (v) =>
@@ -44,6 +50,52 @@ const cwIcon = (name) =>
 
 const COL = { grid: "#8A9893", sh: "#1D9E75", own: "#BA7517" };
 
+// geometry of the three tiers in natural pixels; the card scales it to fit
+const G = {
+  nw: 150, // unit and grid node width
+  sw: 132, // source and battery node width
+  gap: 48, // between units
+  side: 44, // outer room for the feed-in lanes
+  netH: 70, unitH: 82, srcH: 70,
+  busGrid: 34, // grid bus below the grid node
+  unitY: 150,
+  busShared: 46, // first shared bus below the units
+  srcGap: 112, // units bottom to first source row
+  chain: 34, // between battery and its source
+  lane: 10, // between parallel buses
+};
+
+/** Power to stroke width. */
+const cwTier = (w) => (w < 1 ? 0 : w < 300 ? 3 : w < 1500 ? 5 : 8);
+
+/** Rounded orthogonal path through the points. */
+function cwPath(pts, R = 12) {
+  const p = pts.filter((q, i) => i === 0 || Math.abs(q[0] - pts[i - 1][0]) + Math.abs(q[1] - pts[i - 1][1]) > 0.5);
+  if (p.length < 2) return "";
+  const f = (v) => v.toFixed(1);
+  let d = `M${f(p[0][0])} ${f(p[0][1])}`;
+  for (let i = 1; i < p.length - 1; i++) {
+    const [x0, y0] = p[i - 1], [x1, y1] = p[i], [x2, y2] = p[i + 1];
+    const l1 = Math.hypot(x1 - x0, y1 - y0), l2 = Math.hypot(x2 - x1, y2 - y1);
+    const r = Math.min(R, l1 / 2, l2 / 2);
+    d += ` L${f(x1 - ((x1 - x0) / l1) * r)} ${f(y1 - ((y1 - y0) / l1) * r)}`
+      + ` Q${f(x1)} ${f(y1)} ${f(x1 + ((x2 - x1) / l2) * r)} ${f(y1 + ((y2 - y1) / l2) * r)}`;
+  }
+  const last = p[p.length - 1];
+  return `${d} L${f(last[0])} ${f(last[1])}`;
+}
+
+/** Places items with a wanted centre x on one row without overlap. */
+function cwSpread(items, width, minX, gap) {
+  const sorted = [...items].sort((a, b) => a.want - b.want);
+  let edge = minX;
+  for (const it of sorted) {
+    it.x = Math.max(it.want, edge + it.w / 2);
+    edge = it.x + it.w / 2 + gap;
+  }
+  return Math.max(width, edge - gap);
+}
+
 const CARD_STYLE = `
 :host{display:block}
 ha-card{display:block;padding:14px 12px 12px;overflow:hidden}
@@ -51,15 +103,10 @@ ha-card{display:block;padding:14px 12px 12px;overflow:hidden}
 .head h2{margin:0;font-size:17px;font-weight:500;color:var(--primary-text-color,#1b2421)}
 .live{font-size:12px;color:var(--secondary-text-color,#5b6b66)}
 .fit{position:relative;width:100%}
-.wrap{position:absolute;left:0;top:0;transform-origin:0 0;padding:0 6px}
-.links{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
-.net{position:relative;z-index:1;height:56px;display:flex;justify-content:center;align-items:flex-start;font-size:12px;color:var(--secondary-text-color,#5b6b66)}
-.tree{display:flex;justify-content:center;position:relative;z-index:1}
-.tree ul{display:flex;justify-content:center;gap:14px;padding:60px 0 0;margin:0}
-.tree>ul{padding-top:0}
-.tree li{list-style:none;display:flex;flex-direction:column;align-items:center}
-.n{width:128px;box-sizing:border-box;padding:8px 9px;border-radius:10px;border:1px solid var(--divider-color,#dde3e0);background:var(--card-background-color,#fff);color:var(--primary-text-color,#1b2421);position:relative}
-.n.grid{border-width:2px}
+.wrap{position:absolute;left:0;top:0;transform-origin:0 0}
+.links{position:absolute;left:0;top:0;overflow:visible}
+.n{position:absolute;box-sizing:border-box;padding:6px 10px;border-radius:10px;border:1px solid var(--divider-color,#dde3e0);background:var(--card-background-color,#fff);color:var(--primary-text-color,#1b2421);display:flex;flex-direction:column;justify-content:center;z-index:1}
+.n.grid{border:2px solid var(--primary-text-color,#1b2421)}
 .n.rest{border-style:dashed}
 .n.sh{background:color-mix(in srgb,#1D9E75 14%,var(--card-background-color,#fff));border-color:#0F6E56}
 .n.own{background:color-mix(in srgb,#EF9F27 16%,var(--card-background-color,#fff));border-color:#BA7517}
@@ -71,11 +118,12 @@ ha-card{display:block;padding:14px 12px 12px;overflow:hidden}
 .unit .ic{fill:#534AB7}
 .sh .ic{fill:#0F6E56}
 .own .ic{fill:#BA7517}
-.v{font-size:17px;font-weight:600;margin-top:2px}
+.v{font-size:17px;font-weight:600;margin-top:2px;white-space:nowrap}
 .bad .v{color:#C62828;font-size:13px}
 .s{font-size:10.5px;color:var(--secondary-text-color,#5b6b66);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar{display:flex;height:4px;border-radius:2px;overflow:hidden;margin-top:5px;background:var(--divider-color,#dde3e0)}
 .bar i{display:block}
+.lbl{font-size:11px;font-weight:600;paint-order:stroke;stroke:var(--ha-card-background,var(--card-background-color,#fff));stroke-width:4px;stroke-linejoin:round}
 ${cwMetroCss("var(--ha-card-background,var(--card-background-color,#fff))")}
 .foot{display:flex;justify-content:center;margin-top:8px}
 .chip{font-size:11.5px;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,#1D9E75 14%,transparent);color:var(--primary-text-color,#1b2421)}
@@ -93,11 +141,11 @@ class CommonWattFlowCard extends HTMLElement {
   }
 
   getCardSize() {
-    return 6;
+    return 7;
   }
 
   getGridOptions() {
-    return { columns: 12, min_columns: 6, rows: 6 };
+    return { columns: 12, min_columns: 6, rows: 7 };
   }
 
   get T() {
@@ -156,74 +204,238 @@ class CommonWattFlowCard extends HTMLElement {
   get _nodes() {
     return this._data?.nodes || [];
   }
-  _byType(t) {
-    return this._nodes.filter((n) => n.type === t);
-  }
   _root() {
     return this._nodes.find((n) => n.type === "meter" && (!n.data.parent || n.data.parent === "__none__"));
-  }
-  _kids(id) {
-    return this._nodes.filter((n) => n.type === "meter" && n.data.parent === id);
-  }
-  _party(meterId) {
-    return this._nodes.find((n) => n.type === "party" && n.data.meter === meterId);
-  }
-  _sources(meterId) {
-    return this._nodes.filter((n) => n.type === "source" && n.data.meter === meterId);
   }
   _missing(entity) {
     return !!entity && (this._data?.live?.missing || []).includes(entity);
   }
-
-  // ---------- rendering ----------
-  _meterHTML(m) {
-    const T = this.T;
-    const r = this._data.live.result;
-    const party = this._party(m.id);
-    const isRoot = m.data.kind === "grid";
-    const isRest = m.data.kind === "virtual";
-    const bad = this._missing(m.data.power_entity);
-    const flow = r ? r.node_flow[m.id] : undefined;
-    let body;
-    if (isRoot) {
-      body = `<div class="nm">${cwIcon("grid")}<span>${cwEsc(m.title)}</span></div>
-        <div class="v">${cwW(flow === undefined ? null : Math.abs(flow))}</div>
-        <div class="s">${cwEsc(flow === undefined ? "" : flow >= 0 ? T.import : T.export)}</div>`;
-    } else {
-      const pr = party ? r?.parties[party.id] : null;
-      let bar = "";
-      let sub = isRest ? T.computed : "";
-      if (pr && pr.consumption > 0) {
-        const pct = (v) => Math.max(0, (v / pr.consumption) * 100);
-        bar = `<div class="bar"><i style="width:${pct(pr.own_used)}%;background:${COL.own}"></i><i style="width:${pct(pr.shared_total)}%;background:${COL.sh}"></i><i style="width:${pct(pr.grid)}%;background:${COL.grid}"></i></div>`;
-        const parts = [];
-        if (pr.own_used >= 1) parts.push(`${T.own} ${Math.round(pct(pr.own_used))} %`);
-        if (pr.shared_total >= 1) parts.push(`${T.pv} ${Math.round(pct(pr.shared_total))} %`);
-        if (pr.grid >= 1) parts.push(`${T.grid} ${Math.round(pct(pr.grid))} %`);
-        sub = parts.join(" · ");
+  /** Parties in the order of the meter tree. */
+  _units() {
+    const meters = this._nodes.filter((n) => n.type === "meter");
+    const parties = this._nodes.filter((n) => n.type === "party");
+    const out = [];
+    const walk = (id) => {
+      for (const m of meters.filter((x) => x.data.parent === id)) {
+        const p = parties.find((x) => x.data.meter === m.id);
+        if (p) out.push({ party: p, meter: m });
+        walk(m.id);
       }
-      const ic = party ? (isRest ? "rest" : "unit") : "meter";
-      body = `<div class="nm ${party ? "unit" : ""}">${cwIcon(ic)}<span>${cwEsc(party ? party.title : m.title)}</span></div>
-        <div class="v">${bad ? cwEsc(T.missing) : cwW(pr ? pr.consumption : flow)}</div>
-        <div class="s">${cwEsc(sub)}</div>${bar}`;
+    };
+    const root = this._root();
+    if (root) walk(root.id);
+    for (const p of parties) if (!out.some((u) => u.party.id === p.id)) {
+      out.push({ party: p, meter: meters.find((m) => m.id === p.data.meter) });
     }
-    const cls = `n${isRoot ? " grid" : ""}${isRest ? " rest" : ""}${party ? " unit" : ""}${bad ? " bad" : ""}`;
-    const kids = [...this._kids(m.id).map((k) => this._meterHTML(k)), ...this._sources(m.id).map((s) => this._sourceHTML(s))];
-    return `<li><div class="${cls}" data-id="${cwEsc(m.id)}">${body}</div>${kids.length ? `<ul>${kids.join("")}</ul>` : ""}</li>`;
+    return out;
   }
 
-  _sourceHTML(src) {
+  // ---------- layout ----------
+  /** Positions of all boxes and the lanes between them, in natural pixels. */
+  _plan() {
+    const r = this._data.live.result;
+    const storage = this._data.storage || {};
+    const units = this._units();
+    const sources = this._nodes.filter((n) => n.type === "source");
+    const shared = sources.filter((s) => s.data.ownership === "shared");
+    const priv = sources.filter((s) => s.data.ownership !== "shared");
+    const n = Math.max(1, units.length);
+    let W = G.side * 2 + n * G.nw + (n - 1) * G.gap;
+    const unitTop = G.unitY, unitBot = G.unitY + G.unitH;
+    units.forEach((u, i) => { u.x = G.side + G.nw / 2 + i * (G.nw + G.gap); });
+    const unitOf = (partyId) => units.find((u) => u.party.id === partyId);
+
+    // bottom row: shared sources in the middle, private chains under their owner
+    const srcTop = unitBot + G.srcGap;
+    const items = [];
+    shared.forEach((s, i) => items.push({ s, w: G.sw, want: W / 2 + (i - (shared.length - 1) / 2) * (G.sw + 24) }));
+    for (const s of priv) {
+      const u = unitOf(s.data.owner);
+      items.push({ s, w: G.sw, own: u, bat: storage[s.id], want: u ? u.x + G.nw / 2 - G.sw / 2 + 8 : W - G.side - G.sw / 2 });
+    }
+    const right = cwSpread(items, W - G.side, G.side, 24);
+    if (right > W - G.side) W = right + G.side;
+    const net = { x: W / 2, top: 0, bot: G.netH };
+
+    // entry points at the bottom of each unit: shared on the left, private on the right
+    for (const u of units) {
+      const mine = items.filter((it) => it.own === u);
+      u.privX = mine.length ? Math.min(Math.max(mine[0].x, u.x + 18), u.x + G.nw / 2 - 16) : u.x;
+      u.shX = mine.length ? u.x - 18 : u.x;
+    }
+
+    const boxes = [];
+    const lanes = [];
+    const lab = [];
+    let bottom = srcTop + G.srcH;
+    const busY = net.bot + G.busGrid;
+
+    // grid -> units, from above
+    for (const u of units) {
+      const w = r.parties[u.party.id]?.grid || 0;
+      lanes.push({ pts: [[net.x, net.bot], [net.x, busY], [u.x, busY], [u.x, unitTop]], w, color: COL.grid });
+      if (w >= 1) lab.push({ x: u.x + 7, y: unitTop - 10, t: cwW(w), color: COL.grid });
+    }
+
+    // shared sources -> units, from below
+    shared.forEach((s, k) => {
+      const it = items.find((x) => x.s === s);
+      const levelY = unitBot + G.busShared + k * G.lane;
+      for (const u of units) {
+        const possible = s.data.rule === "proportional" || (s.data.shares?.[u.party.id] || 0) > 0;
+        const w = r.parties[u.party.id]?.shared?.[s.id] || 0;
+        if (!possible && w < 1) continue;
+        lanes.push({ pts: [[it.x, srcTop], [it.x, levelY], [u.shX, levelY], [u.shX, unitBot]], w, color: COL.sh });
+        if (w >= 1) lab.push({ x: u.shX + 7, y: unitBot + 18, t: cwW(w), color: COL.sh, end: u.shX < it.x });
+      }
+      boxes.push({ kind: "src", s, x: it.x, top: srcTop, h: G.srcH });
+    });
+
+    // private chains: source (bottom) -> battery -> owner, from below
+    priv.forEach((s, k) => {
+      const it = items.find((x) => x.s === s);
+      const sr = r.sources[s.id];
+      const prod = sr ? sr.production : 0;
+      const bat = it.bat;
+      const charge = bat && bat.power !== null ? bat.power : 0;
+      let top = srcTop;
+      if (bat) {
+        boxes.push({ kind: "bat", s, bat, x: it.x, top: srcTop, h: G.srcH });
+        top = srcTop + G.srcH + G.chain;
+        const pv = Math.max(0, prod + Math.max(0, charge));
+        lanes.push({ pts: [[it.x, top], [it.x, srcTop + G.srcH]], w: pv, color: COL.own });
+        if (pv >= 1) lab.push({ x: it.x + 7, y: top - G.chain / 2 + 4, t: cwW(pv), color: COL.own });
+      }
+      boxes.push({ kind: "src", s, x: it.x, top, h: G.srcH, pvShown: bat ? Math.max(0, prod + Math.max(0, charge)) : null });
+      bottom = Math.max(bottom, top + G.srcH);
+      const u = it.own;
+      if (u) {
+        const levelY = unitBot + G.busShared - G.lane * (k + 1);
+        const pts = Math.abs(it.x - u.privX) < 1
+          ? [[it.x, srcTop], [it.x, unitBot]]
+          : [[it.x, srcTop], [it.x, levelY], [u.privX, levelY], [u.privX, unitBot]];
+        const w = Math.abs(prod);
+        lanes.push({ pts: prod >= 0 ? pts : [...pts].reverse(), w, color: COL.own });
+        if (w >= 1) lab.push({ x: u.privX + 7, y: unitBot + 18, t: cwW(w), color: COL.own });
+      }
+    });
+
+    // feed-in: the only flow that leaves the order, along the outer edges
+    const lowY = bottom + 18;
+    const midNet = net.bot / 2;
+    shared.forEach((s, k) => {
+      const it = items.find((x) => x.s === s);
+      const w = r.sources[s.id]?.feed_in || 0;
+      const x = 14 + k * G.lane, y = lowY + k * G.lane;
+      lanes.push({ pts: [[it.x, srcTop + G.srcH], [it.x, y], [x, y], [x, midNet], [net.x - G.nw / 2, midNet]], w, color: COL.sh });
+      if (w >= 1) lab.push({ x: x + 14, y: (unitTop + unitBot) / 2, t: cwW(w), color: COL.sh, rot: true });
+    });
+    if (priv.length) {
+      const w = units.reduce((a, u) => a + (r.parties[u.party.id]?.export || 0), 0);
+      const lastBox = boxes.filter((b) => b.kind === "src" && b.s.data.ownership !== "shared").pop();
+      const x = W - 14;
+      lanes.push({ pts: [[lastBox.x, lastBox.top + G.srcH], [lastBox.x, lowY], [x, lowY], [x, midNet], [net.x + G.nw / 2, midNet]], w, color: COL.own });
+      if (w >= 1) lab.push({ x: x - 6, y: (unitTop + unitBot) / 2, t: cwW(w), color: COL.own, rot: true });
+    }
+    const H = lowY + Math.max(shared.length, 1) * G.lane + 6;
+    return { W, H, net, units, boxes, lanes, lab, unitTop };
+  }
+
+  // ---------- rendering ----------
+  _box(cls, x, top, w, h, inner, id) {
+    return `<div class="n ${cls}" style="left:${x - w / 2}px;top:${top}px;width:${w}px;height:${h}px"${id ? ` data-id="${cwEsc(id)}"` : ""}>${inner}</div>`;
+  }
+
+  _netHTML(root, plan) {
     const T = this.T;
-    const sr = this._data.live.result?.sources[src.id];
+    const g = this._data.live.result.node_flow[root.id];
+    const inner = `<div class="nm">${cwIcon("grid")}<span>${cwEsc(T.grid)}</span></div>
+      <div class="v">${cwW(g === undefined ? null : Math.abs(g))}</div>
+      <div class="s">${cwEsc(g === undefined ? "" : g >= 0 ? T.import : T.export)}</div>`;
+    return this._box("grid", plan.net.x, 0, G.nw, G.netH, inner, root.id);
+  }
+
+  _unitHTML(u, plan) {
+    const T = this.T;
+    const r = this._data.live.result;
+    const pr = r.parties[u.party.id];
+    const isRest = u.meter?.data.kind === "virtual";
+    const bad = this._missing(u.meter?.data.power_entity);
+    let bar = "";
+    let sub = isRest ? T.computed : "";
+    if (pr && pr.consumption > 0) {
+      const pct = (v) => Math.max(0, (v / pr.consumption) * 100);
+      bar = `<div class="bar"><i style="width:${pct(pr.own_used)}%;background:${COL.own}"></i><i style="width:${pct(pr.shared_total)}%;background:${COL.sh}"></i><i style="width:${pct(pr.grid)}%;background:${COL.grid}"></i></div>`;
+      const parts = [];
+      if (pr.shared_total >= 1) parts.push(`${T.pv} ${Math.round(pct(pr.shared_total))} %`);
+      if (pr.own_used >= 1) parts.push(`${T.own} ${Math.round(pct(pr.own_used))} %`);
+      if (pr.grid >= 1) parts.push(`${T.grid} ${Math.round(pct(pr.grid))} %`);
+      sub = parts.join(" · ");
+    }
+    const inner = `<div class="nm unit">${cwIcon(isRest ? "rest" : "unit")}<span>${cwEsc(u.party.title)}</span></div>
+      <div class="v">${bad ? cwEsc(T.missing) : cwW(pr ? pr.consumption : null)}</div>
+      <div class="s">${cwEsc(sub)}</div>${bar}`;
+    return this._box(`unit${isRest ? " rest" : ""}${bad ? " bad" : ""}`, u.x, plan.unitTop, G.nw, G.unitH, inner, u.party.id);
+  }
+
+  _srcHTML(b) {
+    const T = this.T;
+    const src = b.s;
+    const sr = this._data.live.result.sources[src.id];
     const shared = src.data.ownership === "shared";
     const bad = this._missing(src.data.power_entity);
-    const prod = sr ? sr.production : null;
+    const prod = b.pvShown !== null && b.pvShown !== undefined ? b.pvShown : sr ? sr.production : null;
     let sub = shared ? T.shared : T.private;
-    if (sr && sr.feed_in >= 1) sub += ` · ${T.feedIn} ${cwW(sr.feed_in)}`;
     if (prod !== null && prod < -1) sub += ` · ${T.charging}`;
-    return `<li><div class="n ${shared ? "sh" : "own"}${bad ? " bad" : ""}" data-id="${cwEsc(src.id)}">
-      <div class="nm">${cwIcon(src.data.source_kind || "pv")}<span>${cwEsc(src.title)}</span></div>
-      <div class="v">${bad ? cwEsc(T.missing) : cwW(prod)}</div><div class="s">${cwEsc(sub)}</div></div></li>`;
+    const inner = `<div class="nm">${cwIcon(src.data.source_kind || "pv")}<span>${cwEsc(src.title)}</span></div>
+      <div class="v">${bad ? cwEsc(T.missing) : cwW(prod)}</div><div class="s">${cwEsc(sub)}</div>`;
+    return this._box(`${shared ? "sh" : "own"}${bad ? " bad" : ""}`, b.x, b.top, G.sw, b.h, inner, src.id);
+  }
+
+  _batHTML(b) {
+    const T = this.T;
+    const { power, soc } = b.bat;
+    let sub = T.idle;
+    if (power !== null && power >= 1) sub = `${T.charging} ${cwW(power)}`;
+    else if (power !== null && power <= -1) sub = `${T.discharging} ${cwW(-power)}`;
+    else if (power === null) sub = "";
+    const inner = `<div class="nm">${cwIcon("battery")}<span>${cwEsc(T.battery)}</span></div>
+      <div class="v">${soc === null ? "—" : `${Math.round(soc)} %`}</div><div class="s">${cwEsc(sub)}</div>`;
+    return this._box("own", b.x, b.top, G.sw, b.h, inner, `${b.s.id}:battery`);
+  }
+
+  _svg(plan) {
+    const idle = 1.5;
+    let rails = "", halos = "", bases = "", lights = "", labels = "";
+    const seen = new Set();
+    for (const l of plan.lanes) {
+      const d = cwPath(l.pts);
+      if (!d) continue;
+      const sw = cwTier(l.w);
+      if (!sw) {
+        if (seen.has(d)) continue;
+        seen.add(d);
+        rails += `<path class="mr" d="${d}" stroke-width="${idle}"/>`;
+        continue;
+      }
+      const slow = l.w < 300 ? " slow" : "";
+      halos += `<path class="mh" d="${d}" stroke-width="${sw + 4}"/>`;
+      bases += `<path class="mb" d="${d}" stroke="${l.color}" stroke-width="${sw}"><title>${cwW(l.w)}</title></path>`;
+      lights += `<path class="ml${slow}" d="${d}" stroke="${l.color}" stroke-width="${sw}"/>`
+        + `<path class="ml mc${slow}" d="${d}" stroke-width="${Math.max(1, sw / 3).toFixed(1)}"/>`;
+    }
+    for (const t of plan.lab) {
+      if (t.rot) {
+        // feed-in runs upwards along the edge: label it the same way
+        labels += `<text class="lbl" x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" fill="${t.color}" text-anchor="middle"`
+          + ` transform="rotate(-90 ${t.x.toFixed(1)} ${t.y.toFixed(1)})">→ ${cwEsc(t.t)}</text>`;
+        continue;
+      }
+      const anchor = t.end ? ` text-anchor="end"` : "";
+      const x = t.end ? t.x - 14 : t.x;
+      labels += `<text class="lbl" x="${x.toFixed(1)}" y="${t.y.toFixed(1)}" fill="${t.color}"${anchor}>${cwEsc(t.t)}</text>`;
+    }
+    return `<svg class="links" width="${plan.W}" height="${plan.H}" viewBox="0 0 ${plan.W} ${plan.H}" aria-hidden="true">${rails}${halos}${bases}${lights}${labels}</svg>`;
   }
 
   _render() {
@@ -236,19 +448,19 @@ class CommonWattFlowCard extends HTMLElement {
       return;
     }
     const r = d.live.result;
-    const g = r.node_flow[root.id];
     const ok = Math.abs(r.balance_error) < 20;
     // with a calculated remainder the balance is 0 by construction: only show a problem
     const rest = this._nodes.some((n) => n.type === "meter" && n.data.kind === "virtual");
     const foot = rest && ok ? "" : `<div class="foot"><span class="chip ${ok ? "" : "warn"}">${cwEsc(ok ? T.balanceOk : T.balanceOff)}</span></div>`;
-    const netLabel = `${T.grid} · ${cwW(Math.abs(g))} ${g >= 0 ? T.import : T.export}`;
+    const plan = this._plan();
+    const boxes = plan.boxes.map((b) => (b.kind === "bat" ? this._batHTML(b) : this._srcHTML(b))).join("");
     this.shadowRoot.innerHTML = `<style>${CARD_STYLE}</style><ha-card>
       <div class="head"><h2>${title}</h2><span class="live">live</span></div>
-      <div class="fit"><div class="wrap"><svg class="links" aria-hidden="true"></svg>
-        <div class="net"><span id="net">${cwEsc(netLabel)}</span></div>
-        <div class="tree"><ul>${this._meterHTML(root)}</ul></div></div></div>
+      <div class="fit"><div class="wrap" style="width:${plan.W}px;height:${plan.H}px">${this._svg(plan)}
+        ${this._netHTML(root, plan)}${plan.units.map((u) => this._unitHTML(u, plan)).join("")}${boxes}</div></div>
       ${foot}</ha-card>`;
-    requestAnimationFrame(() => this._layout());
+    this._natural = { W: plan.W, H: plan.H };
+    this._layout();
     if (!this._ro) this._ro = new ResizeObserver(() => this._layout());
     this._ro.disconnect();
     this._ro.observe(this.shadowRoot.querySelector("ha-card") || this);
@@ -257,29 +469,13 @@ class CommonWattFlowCard extends HTMLElement {
   _layout() {
     const fit = this.shadowRoot.querySelector(".fit");
     const wrap = this.shadowRoot.querySelector(".wrap");
-    if (!fit || !wrap) return;
-    wrap.style.transform = "none";
-    const natural = wrap.scrollWidth;
-    const avail = fit.clientWidth || natural;
-    const scale = Math.min(1, avail / natural);
-    wrap.style.left = `${Math.max(0, (avail - natural * scale) / 2)}px`;
-    this._drawLinks(wrap);
+    if (!fit || !wrap || !this._natural) return;
+    const { W, H } = this._natural;
+    const avail = fit.clientWidth || W;
+    const scale = Math.min(1.25, avail / W);
+    wrap.style.left = `${Math.max(0, (avail - W * scale) / 2)}px`;
     wrap.style.transform = `scale(${scale})`;
-    fit.style.height = `${wrap.scrollHeight * scale}px`;
-  }
-
-  _drawLinks(wrap) {
-    const svg = wrap.querySelector(".links");
-    const wb = wrap.getBoundingClientRect();
-    svg.setAttribute("width", wrap.scrollWidth);
-    svg.setAttribute("height", wrap.scrollHeight);
-    const box = (id) => {
-      const el = id === "__net__" ? wrap.querySelector("#net") : wrap.querySelector(`[data-id="${CSS.escape(id)}"]`);
-      if (!el) return null;
-      const b = el.getBoundingClientRect();
-      return { x: b.left - wb.left + b.width / 2, w: b.width, top: b.top - wb.top, bottom: b.bottom - wb.top };
-    };
-    svg.innerHTML = cwMetroSvg(cwLanes(this._nodes, this._data.live.result), box, cwW, { gap: 2 });
+    fit.style.height = `${H * scale}px`;
   }
 }
 
@@ -289,7 +485,7 @@ if (!customElements.get("commonwatt-flow-card")) {
   window.customCards.push({
     type: "commonwatt-flow-card",
     name: "CommonWatt",
-    description: "Live meter tree of a CommonWatt building with power-flow strands.",
+    description: "Live power flow of a CommonWatt building: grid on top, units in the middle, own sources below.",
     preview: true,
   });
 }

@@ -50,6 +50,10 @@ CONF_SHARES: Final = "shares"
 # optional energy counters of a source: what it delivered / drew
 CONF_PRODUCTION_ENERGY: Final = "production_energy_entity"
 CONF_CONSUMPTION_ENERGY: Final = "consumption_energy_entity"
+# optional storage of a source (e.g. the battery of a balcony plant), shown
+# in the flow card: battery power (charging +, discharging -) and charge level
+CONF_BATTERY_POWER: Final = "battery_power_entity"
+CONF_BATTERY_SOC: Final = "battery_soc_entity"
 
 SOURCE_KIND_PV: Final = "pv"
 SOURCE_KIND_BATTERY: Final = "battery"
