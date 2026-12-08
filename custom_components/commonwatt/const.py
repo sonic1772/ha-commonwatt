@@ -67,3 +67,10 @@ DEFAULT_ENERGY_METHOD: Final = ENERGY_METHOD_POWER
 # slice length of the meter method
 CONF_SLICE_SECONDS: Final = "slice_seconds"
 DEFAULT_SLICE_SECONDS: Final = 60
+
+# prices in currency per kWh: a fixed value and an optional entity that wins
+# while it has a usable value (dynamic tariff, peak/off-peak helper)
+CONF_PRICE: Final = "price"  # grid meter: import price; source: internal price
+CONF_PRICE_ENTITY: Final = "price_entity"
+CONF_FEED_IN_PRICE: Final = "feed_in_price"  # source: feed-in tariff
+CONF_FEED_IN_PRICE_ENTITY: Final = "feed_in_price_entity"

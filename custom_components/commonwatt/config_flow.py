@@ -25,6 +25,8 @@ from .const import (
     CONF_IMPORT_ENERGY,
     CONF_CONSUMPTION_ENERGY,
     CONF_ENERGY_METHOD,
+    CONF_FEED_IN_PRICE,
+    CONF_FEED_IN_PRICE_ENTITY,
     CONF_INVERT,
     CONF_MAX_POWER,
     CONF_PRODUCTION_ENERGY,
@@ -37,6 +39,8 @@ from .const import (
     CONF_PARENT,
     CONF_POWER_ENTITY,
     CONF_POWER_MODE,
+    CONF_PRICE,
+    CONF_PRICE_ENTITY,
     CONF_RULE,
     CONF_SHARES,
     CONF_SLICE_SECONDS,
@@ -77,6 +81,35 @@ MAX_POWER = selector.NumberSelector(
     )
 )
 
+PRICE_ENTITY = selector.EntitySelector(
+    selector.EntitySelectorConfig(domain=["sensor", "input_number", "number"])
+)
+
+
+def _price(currency: str) -> selector.NumberSelector:
+    """Price per kWh in the currency of the installation."""
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=-10, max=10, step="any", unit_of_measurement=f"{currency}/kWh",
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
+
+
+def _price_fields(
+    data: dict[str, Any], currency: str, pairs: tuple[tuple[str, str], ...]
+) -> dict[Any, Any]:
+    """Optional fixed price and price entity fields, filled with the current values."""
+    fields: dict[Any, Any] = {}
+    for fixed_key, entity_key in pairs:
+        fields[vol.Optional(fixed_key, description={"suggested_value": data.get(fixed_key)})] = (
+            _price(currency)
+        )
+        fields[vol.Optional(entity_key, description={"suggested_value": data.get(entity_key)})] = (
+            PRICE_ENTITY
+        )
+    return fields
+
 
 def _select(options: list[str], key: str) -> selector.SelectSelector:
     return selector.SelectSelector(
@@ -98,6 +131,10 @@ def _choice_selector(options: list[selector.SelectOptionDict]) -> selector.Selec
     return selector.SelectSelector(
         selector.SelectSelectorConfig(options=options, mode=selector.SelectSelectorMode.DROPDOWN)
     )
+
+SOURCE_PRICE_KEYS = (
+    CONF_PRICE, CONF_PRICE_ENTITY, CONF_FEED_IN_PRICE, CONF_FEED_IN_PRICE_ENTITY,
+)
 
 
 class CommonWattConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -284,6 +321,7 @@ class MeterSubentryFlow(_Base):
             vol.Optional(
                 CONF_MAX_POWER, description={"suggested_value": data.get(CONF_MAX_POWER)}
             ): MAX_POWER,
+            **_price_fields(data, self.hass.config.currency, ((CONF_PRICE, CONF_PRICE_ENTITY),)),
         }
         return self.async_show_form(step_id="user", data_schema=vol.Schema(schema), errors=errors)
 
@@ -349,7 +387,7 @@ class SourceSubentryFlow(_Base):
             # an optional field left empty clears the old value
             for key in (
                 CONF_MAX_POWER, CONF_PRODUCTION_ENERGY, CONF_CONSUMPTION_ENERGY,
-                CONF_BATTERY_POWER, CONF_BATTERY_SOC,
+                CONF_BATTERY_POWER, CONF_BATTERY_SOC, *SOURCE_PRICE_KEYS,
             ):
                 if key not in user_input:
                     self._data.pop(key, None)
@@ -384,6 +422,11 @@ class SourceSubentryFlow(_Base):
                     CONF_BATTERY_SOC,
                     description={"suggested_value": data.get(CONF_BATTERY_SOC)},
                 ): SOC_ENTITY,
+                **_price_fields(
+                    data, self.hass.config.currency,
+                    ((CONF_PRICE, CONF_PRICE_ENTITY),
+                     (CONF_FEED_IN_PRICE, CONF_FEED_IN_PRICE_ENTITY)),
+                ),
                 vol.Required(CONF_METER, default=data.get(CONF_METER, meters[0]["value"])):
                     _choice_selector(meters),
                 vol.Required(

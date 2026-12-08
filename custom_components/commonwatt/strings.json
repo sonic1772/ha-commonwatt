@@ -62,13 +62,17 @@
             "import_energy_entity": "Import energy counter",
             "export_energy_entity": "Export energy counter",
             "invert": "Invert sign",
-            "max_power": "Maximum power"
+            "max_power": "Maximum power",
+            "price": "Grid price",
+            "price_entity": "Grid price entity"
           },
           "data_description": {
             "power_entity": "Net flow into this meter in W. Not needed for virtual meters.",
             "power_mode": "Use 'unsigned' only if the meter reports power without a sign. The direction is then taken from the energy counters.",
             "invert": "Turn this on if the sensor reports import as negative.",
-            "max_power": "Highest power this device can really reach, in W. Larger readings are treated as measurement errors and ignored. Empty: 100 kW."
+            "max_power": "Highest power this device can really reach, in W. Larger readings are treated as measurement errors and ignored. Empty: 100 kW.",
+            "price": "Grid meter only: what a kWh from the grid costs (energy price incl. taxes). Used for the cost sensors of every party.",
+            "price_entity": "Optional: sensor or helper with the current price (dynamic tariff, peak/off-peak). Wins over the fixed price while it has a value. ct/kWh, …/kWh and …/MWh are understood."
           }
         }
       },
@@ -129,7 +133,11 @@
             "production_energy_entity": "Production energy counter",
             "consumption_energy_entity": "Consumption energy counter",
             "battery_power_entity": "Battery power",
-            "battery_soc_entity": "Battery charge level"
+            "battery_soc_entity": "Battery charge level",
+            "price": "Price for parties",
+            "price_entity": "Price entity for parties",
+            "feed_in_price": "Feed-in tariff",
+            "feed_in_price_entity": "Feed-in tariff entity"
           },
           "data_description": {
             "power_entity": "Production in W. Batteries: discharge positive, charging negative.",
@@ -139,7 +147,11 @@
             "production_energy_entity": "Optional: counter of the energy the source delivered (kWh). CommonWatt aligns its own figures with it every 5 minutes.",
             "consumption_energy_entity": "Optional: counter of the energy the source drew itself, e.g. standby or charging (kWh).",
             "battery_power_entity": "Optional: power of a battery inside this source in W, charging positive, discharging negative. Only shown in the flow card, not used in the calculation.",
-            "battery_soc_entity": "Optional: charge level of that battery in %. Only shown in the flow card."
+            "battery_soc_entity": "Optional: charge level of that battery in %. Only shown in the flow card.",
+            "price": "Optional: what a party pays per kWh it receives from this source. Empty: the source is not charged.",
+            "price_entity": "Optional: sensor or helper with the current price. Wins over the fixed price while it has a value.",
+            "feed_in_price": "Optional: what is paid per kWh this source feeds into the grid.",
+            "feed_in_price_entity": "Optional: sensor or helper with the current feed-in tariff. Wins over the fixed value while it has a value."
           }
         },
         "private": {
@@ -303,6 +315,24 @@
       },
       "energy_production_meters": {
         "name": "Production (meter method)"
+      },
+      "cost_grid_import": {
+        "name": "Grid import cost"
+      },
+      "cost_total": {
+        "name": "Electricity cost"
+      },
+      "cost_grid": {
+        "name": "Grid cost"
+      },
+      "cost_source": {
+        "name": "Cost {source}"
+      },
+      "revenue_sales": {
+        "name": "Revenue from parties"
+      },
+      "revenue_feed_in": {
+        "name": "Feed-in revenue"
       }
     }
   },

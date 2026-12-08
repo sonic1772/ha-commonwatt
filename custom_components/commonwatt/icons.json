@@ -96,6 +96,24 @@
       },
       "energy_production_meters": {
         "default": "mdi:solar-power"
+      },
+      "cost_grid_import": {
+        "default": "mdi:cash-minus"
+      },
+      "cost_total": {
+        "default": "mdi:cash-multiple"
+      },
+      "cost_grid": {
+        "default": "mdi:transmission-tower-import"
+      },
+      "cost_source": {
+        "default": "mdi:solar-power-variant"
+      },
+      "revenue_sales": {
+        "default": "mdi:cash-plus"
+      },
+      "revenue_feed_in": {
+        "default": "mdi:cash-plus"
       }
     }
   }
