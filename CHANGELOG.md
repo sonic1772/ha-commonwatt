@@ -29,6 +29,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 - The dashboard card no longer rebuilds itself on every update: its frame stays and only the drawing is swapped, so its height stays put and the page does not jump while values change.
+- The second line of the boxes in the dashboard card (e.g. *import*, *Grid 100 %*, *shared*, *idle*, *private*) is no longer cut off: the text lines have fixed line heights and do not shrink, so they fit the fixed box height under any theme.
 
 ### Changed
 - The panel's meter tree uses the same three-tier flow layout as the dashboard card, including the battery of a source; boxes stay clickable for editing. The layout lives in a shared module (`commonwatt-flow.js`), the old metro-line module is gone.

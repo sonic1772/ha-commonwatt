@@ -57,23 +57,23 @@ ha-card{display:block;padding:14px 12px 12px;overflow:hidden}
 .fit{position:relative;width:100%;overflow:hidden}
 .wrap{position:absolute;left:0;top:0;transform-origin:0 0}
 .links{position:absolute;left:0;top:0;overflow:visible}
-.n{position:absolute;box-sizing:border-box;padding:6px 10px;border-radius:10px;border:1px solid var(--divider-color,#dde3e0);background:var(--card-background-color,#fff);color:var(--primary-text-color,#1b2421);display:flex;flex-direction:column;justify-content:center;z-index:1}
+.n{position:absolute;box-sizing:border-box;padding:6px 10px;line-height:1.2;border-radius:10px;border:1px solid var(--divider-color,#dde3e0);background:var(--card-background-color,#fff);color:var(--primary-text-color,#1b2421);display:flex;flex-direction:column;justify-content:center;z-index:1}
 .n.grid{border:2px solid var(--primary-text-color,#1b2421)}
 .n.rest{border-style:dashed}
 .n.sh{background:color-mix(in srgb,#1D9E75 14%,var(--card-background-color,#fff));border-color:#0F6E56}
 .n.own{background:color-mix(in srgb,#EF9F27 16%,var(--card-background-color,#fff));border-color:#BA7517}
 .n.bad{border-color:#C62828}
-.nm{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:500;min-width:0}
+.nm{display:flex;align-items:center;gap:5px;font-size:12px;line-height:16px;font-weight:500;min-width:0;flex:none}
 .nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ic{width:16px;height:16px;flex:none;fill:var(--secondary-text-color,#5b6b66)}
 .grid .ic{fill:var(--primary-text-color,#1b2421)}
 .unit .ic{fill:#534AB7}
 .sh .ic{fill:#0F6E56}
 .own .ic{fill:#BA7517}
-.v{font-size:17px;font-weight:600;margin-top:2px;white-space:nowrap}
+.v{font-size:17px;line-height:20px;font-weight:600;margin-top:2px;white-space:nowrap;flex:none}
 .bad .v{color:#C62828;font-size:13px}
-.s{font-size:10.5px;color:var(--secondary-text-color,#5b6b66);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bar{display:flex;height:4px;border-radius:2px;overflow:hidden;margin-top:5px;background:var(--divider-color,#dde3e0)}
+.s{font-size:10.5px;line-height:14px;min-height:14px;color:var(--secondary-text-color,#5b6b66);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+.bar{display:flex;flex:none;height:4px;border-radius:2px;overflow:hidden;margin-top:5px;background:var(--divider-color,#dde3e0)}
 .bar i{display:block}
 ${cwFlowCss("var(--ha-card-background,var(--card-background-color,#fff))")}
 .foot{display:flex;justify-content:center;margin-top:8px}
