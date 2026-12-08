@@ -11,7 +11,7 @@
  *   title: <optional>
  */
 
-import { cwMetroCss } from "./commonwatt-lines.js";
+import { CW_COLORS as COL, cwPlan, cwFlowSvg, cwFlowCss } from "./commonwatt-flow.js";
 
 // Material Design Icons (Apache 2.0), https://pictogrammers.com
 const CW_ICONS = {
@@ -48,61 +48,13 @@ const cwW = (v) => {
 const cwIcon = (name) =>
   `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${CW_ICONS[name] || CW_ICONS.other}"/></svg>`;
 
-const COL = { grid: "#8A9893", sh: "#1D9E75", own: "#BA7517" };
-
-// geometry of the three tiers in natural pixels; the card scales it to fit
-const G = {
-  nw: 150, // unit and grid node width
-  sw: 132, // source and battery node width
-  gap: 48, // between units
-  side: 44, // outer room for the feed-in lanes
-  netH: 70, unitH: 82, srcH: 70,
-  busGrid: 34, // grid bus below the grid node
-  unitY: 150,
-  busShared: 46, // first shared bus below the units
-  srcGap: 112, // units bottom to first source row
-  chain: 34, // between battery and its source
-  lane: 10, // between parallel buses
-};
-
-/** Power to stroke width. */
-const cwTier = (w) => (w < 1 ? 0 : w < 300 ? 3 : w < 1500 ? 5 : 8);
-
-/** Rounded orthogonal path through the points. */
-function cwPath(pts, R = 12) {
-  const p = pts.filter((q, i) => i === 0 || Math.abs(q[0] - pts[i - 1][0]) + Math.abs(q[1] - pts[i - 1][1]) > 0.5);
-  if (p.length < 2) return "";
-  const f = (v) => v.toFixed(1);
-  let d = `M${f(p[0][0])} ${f(p[0][1])}`;
-  for (let i = 1; i < p.length - 1; i++) {
-    const [x0, y0] = p[i - 1], [x1, y1] = p[i], [x2, y2] = p[i + 1];
-    const l1 = Math.hypot(x1 - x0, y1 - y0), l2 = Math.hypot(x2 - x1, y2 - y1);
-    const r = Math.min(R, l1 / 2, l2 / 2);
-    d += ` L${f(x1 - ((x1 - x0) / l1) * r)} ${f(y1 - ((y1 - y0) / l1) * r)}`
-      + ` Q${f(x1)} ${f(y1)} ${f(x1 + ((x2 - x1) / l2) * r)} ${f(y1 + ((y2 - y1) / l2) * r)}`;
-  }
-  const last = p[p.length - 1];
-  return `${d} L${f(last[0])} ${f(last[1])}`;
-}
-
-/** Places items with a wanted centre x on one row without overlap. */
-function cwSpread(items, width, minX, gap) {
-  const sorted = [...items].sort((a, b) => a.want - b.want);
-  let edge = minX;
-  for (const it of sorted) {
-    it.x = Math.max(it.want, edge + it.w / 2);
-    edge = it.x + it.w / 2 + gap;
-  }
-  return Math.max(width, edge - gap);
-}
-
 const CARD_STYLE = `
 :host{display:block}
 ha-card{display:block;padding:14px 12px 12px;overflow:hidden}
 .head{display:flex;justify-content:space-between;align-items:baseline;margin:0 4px 6px}
 .head h2{margin:0;font-size:17px;font-weight:500;color:var(--primary-text-color,#1b2421)}
 .live{font-size:12px;color:var(--secondary-text-color,#5b6b66)}
-.fit{position:relative;width:100%}
+.fit{position:relative;width:100%;overflow:hidden}
 .wrap{position:absolute;left:0;top:0;transform-origin:0 0}
 .links{position:absolute;left:0;top:0;overflow:visible}
 .n{position:absolute;box-sizing:border-box;padding:6px 10px;border-radius:10px;border:1px solid var(--divider-color,#dde3e0);background:var(--card-background-color,#fff);color:var(--primary-text-color,#1b2421);display:flex;flex-direction:column;justify-content:center;z-index:1}
@@ -123,9 +75,9 @@ ha-card{display:block;padding:14px 12px 12px;overflow:hidden}
 .s{font-size:10.5px;color:var(--secondary-text-color,#5b6b66);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar{display:flex;height:4px;border-radius:2px;overflow:hidden;margin-top:5px;background:var(--divider-color,#dde3e0)}
 .bar i{display:block}
-.lbl{font-size:11px;font-weight:600;paint-order:stroke;stroke:var(--ha-card-background,var(--card-background-color,#fff));stroke-width:4px;stroke-linejoin:round}
-${cwMetroCss("var(--ha-card-background,var(--card-background-color,#fff))")}
+${cwFlowCss("var(--ha-card-background,var(--card-background-color,#fff))")}
 .foot{display:flex;justify-content:center;margin-top:8px}
+.foot:empty{display:none}
 .chip{font-size:11.5px;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,#1D9E75 14%,transparent);color:var(--primary-text-color,#1b2421)}
 .chip.warn{background:color-mix(in srgb,#C62828 14%,transparent);color:#C62828}
 .muted{color:var(--secondary-text-color,#5b6b66);font-size:13px;padding:4px}
@@ -145,7 +97,7 @@ class CommonWattFlowCard extends HTMLElement {
   }
 
   getGridOptions() {
-    return { columns: 12, min_columns: 6, rows: 7 };
+    return { columns: 12, min_columns: 6 };
   }
 
   get T() {
@@ -161,6 +113,7 @@ class CommonWattFlowCard extends HTMLElement {
 
   connectedCallback() {
     if (this._hass && !this._unsub && this._entryId) this._subscribe();
+    if (this._ro && this._fit) this._ro.observe(this._fit);
   }
 
   disconnectedCallback() {
@@ -197,170 +150,37 @@ class CommonWattFlowCard extends HTMLElement {
   }
 
   _message(text) {
+    this._shell = null;
     this.shadowRoot.innerHTML = `<style>${CARD_STYLE}</style><ha-card><div class="muted">${cwEsc(text)}</div></ha-card>`;
   }
 
-  // ---------- model ----------
   get _nodes() {
     return this._data?.nodes || [];
-  }
-  _root() {
-    return this._nodes.find((n) => n.type === "meter" && (!n.data.parent || n.data.parent === "__none__"));
   }
   _missing(entity) {
     return !!entity && (this._data?.live?.missing || []).includes(entity);
   }
-  /** Parties in the order of the meter tree. */
-  _units() {
-    const meters = this._nodes.filter((n) => n.type === "meter");
-    const parties = this._nodes.filter((n) => n.type === "party");
-    const out = [];
-    const walk = (id) => {
-      for (const m of meters.filter((x) => x.data.parent === id)) {
-        const p = parties.find((x) => x.data.meter === m.id);
-        if (p) out.push({ party: p, meter: m });
-        walk(m.id);
-      }
-    };
-    const root = this._root();
-    if (root) walk(root.id);
-    for (const p of parties) if (!out.some((u) => u.party.id === p.id)) {
-      out.push({ party: p, meter: meters.find((m) => m.id === p.data.meter) });
-    }
-    return out;
+
+  // ---------- boxes ----------
+  _box(cls, b, inner, id) {
+    return `<div class="n ${cls}" style="left:${b.x - b.w / 2}px;top:${b.top}px;width:${b.w}px;height:${b.h}px"${id ? ` data-id="${cwEsc(id)}"` : ""}>${inner}</div>`;
   }
 
-  // ---------- layout ----------
-  /** Positions of all boxes and the lanes between them, in natural pixels. */
-  _plan() {
-    const r = this._data.live.result;
-    const storage = this._data.storage || {};
-    const units = this._units();
-    const sources = this._nodes.filter((n) => n.type === "source");
-    const shared = sources.filter((s) => s.data.ownership === "shared");
-    const priv = sources.filter((s) => s.data.ownership !== "shared");
-    const n = Math.max(1, units.length);
-    let W = G.side * 2 + n * G.nw + (n - 1) * G.gap;
-    const unitTop = G.unitY, unitBot = G.unitY + G.unitH;
-    units.forEach((u, i) => { u.x = G.side + G.nw / 2 + i * (G.nw + G.gap); });
-    const unitOf = (partyId) => units.find((u) => u.party.id === partyId);
-
-    // bottom row: shared sources in the middle, private chains under their owner
-    const srcTop = unitBot + G.srcGap;
-    const items = [];
-    shared.forEach((s, i) => items.push({ s, w: G.sw, want: W / 2 + (i - (shared.length - 1) / 2) * (G.sw + 24) }));
-    for (const s of priv) {
-      const u = unitOf(s.data.owner);
-      items.push({ s, w: G.sw, own: u, bat: storage[s.id], want: u ? u.x + G.nw / 2 - G.sw / 2 + 8 : W - G.side - G.sw / 2 });
-    }
-    const right = cwSpread(items, W - G.side, G.side, 24);
-    if (right > W - G.side) W = right + G.side;
-    const net = { x: W / 2, top: 0, bot: G.netH };
-
-    // entry points at the bottom of each unit: shared on the left, private on the right
-    for (const u of units) {
-      const mine = items.filter((it) => it.own === u);
-      u.privX = mine.length ? Math.min(Math.max(mine[0].x, u.x + 18), u.x + G.nw / 2 - 16) : u.x;
-      u.shX = mine.length ? u.x - 18 : u.x;
-    }
-
-    const boxes = [];
-    const lanes = [];
-    const lab = [];
-    let bottom = srcTop + G.srcH;
-    const busY = net.bot + G.busGrid;
-
-    // grid -> units, from above
-    for (const u of units) {
-      const w = r.parties[u.party.id]?.grid || 0;
-      lanes.push({ pts: [[net.x, net.bot], [net.x, busY], [u.x, busY], [u.x, unitTop]], w, color: COL.grid });
-      if (w >= 1) lab.push({ x: u.x + 7, y: unitTop - 10, t: cwW(w), color: COL.grid });
-    }
-
-    // shared sources -> units, from below
-    shared.forEach((s, k) => {
-      const it = items.find((x) => x.s === s);
-      const levelY = unitBot + G.busShared + k * G.lane;
-      for (const u of units) {
-        const possible = s.data.rule === "proportional" || (s.data.shares?.[u.party.id] || 0) > 0;
-        const w = r.parties[u.party.id]?.shared?.[s.id] || 0;
-        if (!possible && w < 1) continue;
-        lanes.push({ pts: [[it.x, srcTop], [it.x, levelY], [u.shX, levelY], [u.shX, unitBot]], w, color: COL.sh });
-        if (w >= 1) lab.push({ x: u.shX + 7, y: unitBot + 18, t: cwW(w), color: COL.sh, end: u.shX < it.x });
-      }
-      boxes.push({ kind: "src", s, x: it.x, top: srcTop, h: G.srcH });
-    });
-
-    // private chains: source (bottom) -> battery -> owner, from below
-    priv.forEach((s, k) => {
-      const it = items.find((x) => x.s === s);
-      const sr = r.sources[s.id];
-      const prod = sr ? sr.production : 0;
-      const bat = it.bat;
-      const charge = bat && bat.power !== null ? bat.power : 0;
-      let top = srcTop;
-      if (bat) {
-        boxes.push({ kind: "bat", s, bat, x: it.x, top: srcTop, h: G.srcH });
-        top = srcTop + G.srcH + G.chain;
-        const pv = Math.max(0, prod + Math.max(0, charge));
-        lanes.push({ pts: [[it.x, top], [it.x, srcTop + G.srcH]], w: pv, color: COL.own });
-        if (pv >= 1) lab.push({ x: it.x + 7, y: top - G.chain / 2 + 4, t: cwW(pv), color: COL.own });
-      }
-      boxes.push({ kind: "src", s, x: it.x, top, h: G.srcH, pvShown: bat ? Math.max(0, prod + Math.max(0, charge)) : null });
-      bottom = Math.max(bottom, top + G.srcH);
-      const u = it.own;
-      if (u) {
-        const levelY = unitBot + G.busShared - G.lane * (k + 1);
-        const pts = Math.abs(it.x - u.privX) < 1
-          ? [[it.x, srcTop], [it.x, unitBot]]
-          : [[it.x, srcTop], [it.x, levelY], [u.privX, levelY], [u.privX, unitBot]];
-        const w = Math.abs(prod);
-        lanes.push({ pts: prod >= 0 ? pts : [...pts].reverse(), w, color: COL.own });
-        if (w >= 1) lab.push({ x: u.privX + 7, y: unitBot + 18, t: cwW(w), color: COL.own });
-      }
-    });
-
-    // feed-in: the only flow that leaves the order, along the outer edges
-    const lowY = bottom + 18;
-    const midNet = net.bot / 2;
-    shared.forEach((s, k) => {
-      const it = items.find((x) => x.s === s);
-      const w = r.sources[s.id]?.feed_in || 0;
-      const x = 14 + k * G.lane, y = lowY + k * G.lane;
-      lanes.push({ pts: [[it.x, srcTop + G.srcH], [it.x, y], [x, y], [x, midNet], [net.x - G.nw / 2, midNet]], w, color: COL.sh });
-      if (w >= 1) lab.push({ x: x + 14, y: (unitTop + unitBot) / 2, t: cwW(w), color: COL.sh, rot: true });
-    });
-    if (priv.length) {
-      const w = units.reduce((a, u) => a + (r.parties[u.party.id]?.export || 0), 0);
-      const lastBox = boxes.filter((b) => b.kind === "src" && b.s.data.ownership !== "shared").pop();
-      const x = W - 14;
-      lanes.push({ pts: [[lastBox.x, lastBox.top + G.srcH], [lastBox.x, lowY], [x, lowY], [x, midNet], [net.x + G.nw / 2, midNet]], w, color: COL.own });
-      if (w >= 1) lab.push({ x: x - 6, y: (unitTop + unitBot) / 2, t: cwW(w), color: COL.own, rot: true });
-    }
-    const H = lowY + Math.max(shared.length, 1) * G.lane + 6;
-    return { W, H, net, units, boxes, lanes, lab, unitTop };
-  }
-
-  // ---------- rendering ----------
-  _box(cls, x, top, w, h, inner, id) {
-    return `<div class="n ${cls}" style="left:${x - w / 2}px;top:${top}px;width:${w}px;height:${h}px"${id ? ` data-id="${cwEsc(id)}"` : ""}>${inner}</div>`;
-  }
-
-  _netHTML(root, plan) {
+  _netHTML(plan) {
     const T = this.T;
-    const g = this._data.live.result.node_flow[root.id];
+    const g = this._data.live.result.node_flow[plan.root.id];
     const inner = `<div class="nm">${cwIcon("grid")}<span>${cwEsc(T.grid)}</span></div>
       <div class="v">${cwW(g === undefined ? null : Math.abs(g))}</div>
       <div class="s">${cwEsc(g === undefined ? "" : g >= 0 ? T.import : T.export)}</div>`;
-    return this._box("grid", plan.net.x, 0, G.nw, G.netH, inner, root.id);
+    return this._box("grid", { x: plan.net.x, top: 0, w: plan.g.nw, h: plan.g.netH }, inner, plan.root.id);
   }
 
   _unitHTML(u, plan) {
     const T = this.T;
     const r = this._data.live.result;
-    const pr = r.parties[u.party.id];
-    const isRest = u.meter?.data.kind === "virtual";
-    const bad = this._missing(u.meter?.data.power_entity);
+    const pr = u.party ? r.parties[u.party.id] : null;
+    const isRest = u.meter.data.kind === "virtual";
+    const bad = this._missing(u.meter.data.power_entity);
     let bar = "";
     let sub = isRest ? T.computed : "";
     if (pr && pr.consumption > 0) {
@@ -372,110 +192,102 @@ class CommonWattFlowCard extends HTMLElement {
       if (pr.grid >= 1) parts.push(`${T.grid} ${Math.round(pct(pr.grid))} %`);
       sub = parts.join(" · ");
     }
-    const inner = `<div class="nm unit">${cwIcon(isRest ? "rest" : "unit")}<span>${cwEsc(u.party.title)}</span></div>
-      <div class="v">${bad ? cwEsc(T.missing) : cwW(pr ? pr.consumption : null)}</div>
+    const value = pr ? pr.consumption : r.node_flow[u.meter.id] ?? null;
+    const ic = u.party ? (isRest ? "rest" : "unit") : "meter";
+    const inner = `<div class="nm${u.party ? " unit" : ""}">${cwIcon(ic)}<span>${cwEsc(u.party ? u.party.title : u.meter.title)}</span></div>
+      <div class="v">${bad ? cwEsc(T.missing) : cwW(value)}</div>
       <div class="s">${cwEsc(sub)}</div>${bar}`;
-    return this._box(`unit${isRest ? " rest" : ""}${bad ? " bad" : ""}`, u.x, plan.unitTop, G.nw, G.unitH, inner, u.party.id);
+    return this._box(`${u.party ? "unit" : ""}${isRest ? " rest" : ""}${bad ? " bad" : ""}`,
+      { x: u.x, top: plan.unitTop, w: plan.g.nw, h: plan.g.unitH }, inner, u.party ? u.party.id : u.meter.id);
   }
 
   _srcHTML(b) {
     const T = this.T;
     const src = b.s;
-    const sr = this._data.live.result.sources[src.id];
     const shared = src.data.ownership === "shared";
     const bad = this._missing(src.data.power_entity);
-    const prod = b.pvShown !== null && b.pvShown !== undefined ? b.pvShown : sr ? sr.production : null;
     let sub = shared ? T.shared : T.private;
-    if (prod !== null && prod < -1) sub += ` · ${T.charging}`;
+    if (b.value !== null && b.value < -1) sub += ` · ${T.charging}`;
     const inner = `<div class="nm">${cwIcon(src.data.source_kind || "pv")}<span>${cwEsc(src.title)}</span></div>
-      <div class="v">${bad ? cwEsc(T.missing) : cwW(prod)}</div><div class="s">${cwEsc(sub)}</div>`;
-    return this._box(`${shared ? "sh" : "own"}${bad ? " bad" : ""}`, b.x, b.top, G.sw, b.h, inner, src.id);
+      <div class="v">${bad ? cwEsc(T.missing) : cwW(b.value)}</div><div class="s">${cwEsc(sub)}</div>`;
+    return this._box(`${shared ? "sh" : "own"}${bad ? " bad" : ""}`, b, inner, src.id);
   }
 
   _batHTML(b) {
     const T = this.T;
     const { power, soc } = b.bat;
-    let sub = T.idle;
-    if (power !== null && power >= 1) sub = `${T.charging} ${cwW(power)}`;
-    else if (power !== null && power <= -1) sub = `${T.discharging} ${cwW(-power)}`;
-    else if (power === null) sub = "";
+    let sub = "";
+    if (power !== null) {
+      sub = power >= 1 ? `${T.charging} ${cwW(power)}` : power <= -1 ? `${T.discharging} ${cwW(-power)}` : T.idle;
+    }
     const inner = `<div class="nm">${cwIcon("battery")}<span>${cwEsc(T.battery)}</span></div>
       <div class="v">${soc === null ? "—" : `${Math.round(soc)} %`}</div><div class="s">${cwEsc(sub)}</div>`;
-    return this._box("own", b.x, b.top, G.sw, b.h, inner, `${b.s.id}:battery`);
+    return this._box("own", b, inner, `${b.s.id}:battery`);
   }
 
-  _svg(plan) {
-    const idle = 1.5;
-    let rails = "", halos = "", bases = "", lights = "", labels = "";
-    const seen = new Set();
-    for (const l of plan.lanes) {
-      const d = cwPath(l.pts);
-      if (!d) continue;
-      const sw = cwTier(l.w);
-      if (!sw) {
-        if (seen.has(d)) continue;
-        seen.add(d);
-        rails += `<path class="mr" d="${d}" stroke-width="${idle}"/>`;
-        continue;
+  // ---------- rendering ----------
+  /**
+   * Builds the card's frame once and afterwards only swaps the drawing, so
+   * the card keeps its height while it updates and the page never jumps.
+   */
+  _ensureShell(title) {
+    if (this._shell && this._shell.isConnected) return;
+    this.shadowRoot.innerHTML = `<style>${CARD_STYLE}</style><ha-card>
+      <div class="head"><h2></h2><span class="live">live</span></div>
+      <div class="fit"><div class="wrap"></div></div><div class="foot"></div></ha-card>`;
+    this._shell = this.shadowRoot.querySelector("ha-card");
+    this._fit = this.shadowRoot.querySelector(".fit");
+    this._wrap = this.shadowRoot.querySelector(".wrap");
+    this._foot = this.shadowRoot.querySelector(".foot");
+    this._width = 0;
+    this._ro?.disconnect();
+    this._ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width || 0;
+      if (w && Math.abs(w - this._width) > 0.5) {
+        this._width = w;
+        this._scale();
       }
-      const slow = l.w < 300 ? " slow" : "";
-      halos += `<path class="mh" d="${d}" stroke-width="${sw + 4}"/>`;
-      bases += `<path class="mb" d="${d}" stroke="${l.color}" stroke-width="${sw}"><title>${cwW(l.w)}</title></path>`;
-      lights += `<path class="ml${slow}" d="${d}" stroke="${l.color}" stroke-width="${sw}"/>`
-        + `<path class="ml mc${slow}" d="${d}" stroke-width="${Math.max(1, sw / 3).toFixed(1)}"/>`;
-    }
-    for (const t of plan.lab) {
-      if (t.rot) {
-        // feed-in runs upwards along the edge: label it the same way
-        labels += `<text class="lbl" x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" fill="${t.color}" text-anchor="middle"`
-          + ` transform="rotate(-90 ${t.x.toFixed(1)} ${t.y.toFixed(1)})">→ ${cwEsc(t.t)}</text>`;
-        continue;
-      }
-      const anchor = t.end ? ` text-anchor="end"` : "";
-      const x = t.end ? t.x - 14 : t.x;
-      labels += `<text class="lbl" x="${x.toFixed(1)}" y="${t.y.toFixed(1)}" fill="${t.color}"${anchor}>${cwEsc(t.t)}</text>`;
-    }
-    return `<svg class="links" width="${plan.W}" height="${plan.H}" viewBox="0 0 ${plan.W} ${plan.H}" aria-hidden="true">${rails}${halos}${bases}${lights}${labels}</svg>`;
+    });
+    this._ro.observe(this._fit);
   }
 
   _render() {
     const d = this._data;
     const T = this.T;
-    const root = this._root();
-    const title = cwEsc(this._config.title || d?.title || "CommonWatt");
-    if (!d?.live?.result || !root) {
-      this.shadowRoot.innerHTML = `<style>${CARD_STYLE}</style><ha-card><div class="head"><h2>${title}</h2></div><div class="muted">${cwEsc(T.noData)}</div></ha-card>`;
+    const title = this._config.title || d?.title || "CommonWatt";
+    const plan = d?.live?.result ? cwPlan(this._nodes, d.live.result, d.storage || {}, cwW) : null;
+    if (!plan || !plan.root) {
+      this._shell = null;
+      this.shadowRoot.innerHTML = `<style>${CARD_STYLE}</style><ha-card><div class="head"><h2>${cwEsc(title)}</h2></div><div class="muted">${cwEsc(T.noData)}</div></ha-card>`;
       return;
     }
+    this._ensureShell();
+    this.shadowRoot.querySelector(".head h2").textContent = title;
     const r = d.live.result;
     const ok = Math.abs(r.balance_error) < 20;
     // with a calculated remainder the balance is 0 by construction: only show a problem
     const rest = this._nodes.some((n) => n.type === "meter" && n.data.kind === "virtual");
-    const foot = rest && ok ? "" : `<div class="foot"><span class="chip ${ok ? "" : "warn"}">${cwEsc(ok ? T.balanceOk : T.balanceOff)}</span></div>`;
-    const plan = this._plan();
+    this._foot.innerHTML = rest && ok ? "" : `<span class="chip ${ok ? "" : "warn"}">${cwEsc(ok ? T.balanceOk : T.balanceOff)}</span>`;
     const boxes = plan.boxes.map((b) => (b.kind === "bat" ? this._batHTML(b) : this._srcHTML(b))).join("");
-    this.shadowRoot.innerHTML = `<style>${CARD_STYLE}</style><ha-card>
-      <div class="head"><h2>${title}</h2><span class="live">live</span></div>
-      <div class="fit"><div class="wrap" style="width:${plan.W}px;height:${plan.H}px">${this._svg(plan)}
-        ${this._netHTML(root, plan)}${plan.units.map((u) => this._unitHTML(u, plan)).join("")}${boxes}</div></div>
-      ${foot}</ha-card>`;
-    this._natural = { W: plan.W, H: plan.H };
-    this._layout();
-    if (!this._ro) this._ro = new ResizeObserver(() => this._layout());
-    this._ro.disconnect();
-    this._ro.observe(this.shadowRoot.querySelector("ha-card") || this);
+    this._wrap.style.width = `${plan.W}px`;
+    this._wrap.style.height = `${plan.H}px`;
+    this._wrap.innerHTML = cwFlowSvg(plan, cwW) + this._netHTML(plan)
+      + plan.units.map((u) => this._unitHTML(u, plan)).join("") + boxes;
+    if (!this._natural || this._natural.W !== plan.W || this._natural.H !== plan.H) {
+      this._natural = { W: plan.W, H: plan.H };
+      this._scale();
+    }
   }
 
-  _layout() {
-    const fit = this.shadowRoot.querySelector(".fit");
-    const wrap = this.shadowRoot.querySelector(".wrap");
-    if (!fit || !wrap || !this._natural) return;
+  /** Fits the drawing to the card width; never reads layout during an update. */
+  _scale() {
+    if (!this._natural || !this._fit) return;
     const { W, H } = this._natural;
-    const avail = fit.clientWidth || W;
+    const avail = this._width || W;
     const scale = Math.min(1.25, avail / W);
-    wrap.style.left = `${Math.max(0, (avail - W * scale) / 2)}px`;
-    wrap.style.transform = `scale(${scale})`;
-    fit.style.height = `${H * scale}px`;
+    this._wrap.style.left = `${Math.max(0, (avail - W * scale) / 2)}px`;
+    this._wrap.style.transform = `scale(${scale})`;
+    this._fit.style.height = `${H * scale}px`;
   }
 }
 

@@ -60,7 +60,7 @@ CommonWatt is not yet part of the default Marketplace list, so add it by link:
 3. *Settings → Devices & services → Add integration → CommonWatt*, give the building a name.
 4. Open **CommonWatt** in the sidebar. A wizard walks you through the grid connection, the units, PV systems and batteries and the distribution, with live values from your meters at every step.
 
-Afterwards the sidebar entry shows the meter tree with live values and animated power flow. A second view, **Who gets what**, shows a Sankey diagram from the sources to the units – live, or for today, this month and this year. Tap any box to change it; the side panel previews the new distribution before you save. (Meters, parties and sources can also be edited as sub entries on the integration page.)
+Afterwards the sidebar entry shows the meter tree with live values and animated power flow, in the same three tiers as the dashboard card (grid on top, units in the middle, own sources below). A second view, **Who gets what**, shows a Sankey diagram from the sources to the units – live, or for today, this month and this year. Tap any box to change it; the side panel previews the new distribution before you save. (Meters, parties and sources can also be edited as sub entries on the integration page.)
 
 Requires Home Assistant 2025.6 or newer. Brand images are shown from Home Assistant 2026.3.
 

@@ -4,7 +4,7 @@
  * commonwatt/* WebSocket commands.
  */
 
-import { cwLanes, cwMetroSvg, cwMetroCss } from "./commonwatt-lines.js";
+import { cwPlan, cwFlowSvg, cwFlowCss } from "./commonwatt-flow.js";
 
 const TEXT = {
   de: {
@@ -39,6 +39,8 @@ const TEXT = {
     selfSupply: "Eigenversorgung",
     noStats: "Für diesen Zeitraum gibt es noch keine Werte. Die kWh-Zähler brauchen etwas Laufzeit.",
     charging: "lädt",
+    discharging: "entlädt",
+    idle: "ruht",
     balanceOk: "Bilanz geht auf",
     balanceOff: "Bilanz weicht ab",
     deviation: "Abweichung",
@@ -169,6 +171,8 @@ const TEXT = {
     selfSupply: "Self-supply",
     noStats: "No values for this period yet. The kWh counters need some running time.",
     charging: "charging",
+    discharging: "discharging",
+    idle: "idle",
     balanceOk: "Balance adds up",
     balanceOff: "Balance is off",
     deviation: "deviation",
@@ -296,6 +300,13 @@ const fmtW = (v) => {
 let newCounter = 0;
 const newId = (p) => `new:${p}${Date.now().toString(36)}${newCounter++}`;
 
+// the tree view uses the card's three-tier layout with the panel's larger boxes
+const PANEL_GEOMETRY = {
+  nw: 200, sw: 176, gap: 40, side: 48,
+  netH: 92, unitH: 148, srcH: 92,
+  busGrid: 40, unitY: 172, busShared: 52, srcGap: 120, chain: 40,
+};
+
 const STYLE = `
 :host{display:block;height:100%;background:var(--primary-background-color);color:var(--primary-text-color);font-family:var(--paper-font-body1_-_font-family, Roboto, system-ui, sans-serif);
  --cw-teal:#0F6E56;--cw-teal-tint:rgba(29,158,117,.14);--cw-amber:#BA7517;--cw-amber-tint:rgba(239,159,39,.16);--cw-purple:#534AB7;--cw-purple-tint:rgba(127,119,221,.16);--cw-red:#C62828;--cw-line:var(--divider-color,#c9d3cf)}
@@ -317,14 +328,10 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 16px
 main{flex:999 1 560px;min-width:0;overflow:auto;padding:24px 12px}
 aside{flex:1 1 340px;max-width:440px;background:var(--card-background-color);border-left:1px solid var(--cw-line);padding:20px;display:flex;flex-direction:column;gap:16px}
 @media (max-width:900px){aside{max-width:none;border-left:0;border-top:1px solid var(--cw-line)}}
-.treewrap{position:relative;min-width:max-content;padding:0 12px}
+.treewrap{position:relative;margin:0 auto}
 .links{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
-.tree{display:flex;justify-content:center;min-width:max-content;position:relative;z-index:1}
-.tree ul{display:flex;justify-content:center;gap:24px;padding:84px 0 0;margin:0}
-.tree>ul{padding-top:0}
-.tree li{list-style:none;display:flex;flex-direction:column;align-items:center}
-.netwrap{position:relative;z-index:1;height:84px;display:flex;justify-content:center;align-items:flex-start}
-${cwMetroCss("var(--primary-background-color,#fafafa)")}
+.card.abs{position:absolute;overflow:hidden;z-index:1}
+${cwFlowCss("var(--primary-background-color,#fafafa)")}
 .card{width:200px;text-align:left;padding:12px;border-radius:12px;border:1px solid var(--cw-line);background:var(--card-background-color,#fff);position:relative;color:var(--primary-text-color)}
 .card:hover{border-color:var(--secondary-text-color)}
 .card.sel{outline:3px solid var(--primary-color);outline-offset:2px}
@@ -674,56 +681,27 @@ class CommonWattPanel extends HTMLElement {
       chips.push(`<span class="chip warn">${esc(this.t("missing"))}: ${esc(m)}</span>`);
     }
     if (this._live.error) chips.push(`<span class="chip warn">${esc(this._errText(this._live.error))}</span>`);
-    el.innerHTML = `<div class="treewrap"><svg class="links" aria-hidden="true"></svg>${this._netHTML(root)}<div class="tree"><ul>${this._meterHTML(root, nodes)}</ul></div></div><div class="status">${chips.join("")}</div>`;
+    const plan = cwPlan(nodes, res, this._building?.storage || {}, fmtW, PANEL_GEOMETRY);
+    const place = (x, top, w, h) => `style="left:${x - w / 2}px;top:${top}px;width:${w}px;height:${h}px"`;
+    const g = plan.g;
+    const boxes = [
+      this._meterHTML(root, nodes, place(plan.net.x, 0, g.nw, g.netH)),
+      ...plan.units.map((u) => this._meterHTML(u.meter, nodes, place(u.x, plan.unitTop, g.nw, g.unitH))),
+      ...plan.boxes.map((b) => (b.kind === "bat"
+        ? this._batteryHTML(b, place(b.x, b.top, b.w, b.h))
+        : this._sourceHTML(b.s, place(b.x, b.top, b.w, b.h), b.value))),
+    ];
+    el.innerHTML = `<div class="treewrap" style="width:${plan.W}px;height:${plan.H}px">${cwFlowSvg(plan, fmtW)}${boxes.join("")}</div><div class="status">${chips.join("")}</div>`;
     el.querySelectorAll("[data-id]").forEach((c) =>
       c.addEventListener("click", () => this._select(c.dataset.id)));
-    this._linkNodes = nodes;
-    requestAnimationFrame(() => this._drawLinks());
-    if (!this._ro) {
-      this._ro = new ResizeObserver(() => this._drawLinks());
-    }
-    this._ro.disconnect();
-    this._ro.observe(el);
   }
 
-  _bars(parts, dir) {
-    const w = (v) => Math.min(14, 2 + v / 120);
-    const items = parts.filter(([, v]) => v >= 1).map(([cls, v]) => `<i class="${cls}" style="width:${w(v).toFixed(1)}px"></i>`);
-    return items.length ? `<div class="flowin ${dir}" aria-hidden="true">${items.join("")}</div>` : "";
-  }
-
-  _netHTML(root) {
-    const res = this._live.result;
-    if (!res) return `<div class="netwrap"><span class="netlabel" id="netlabel">${esc(this.t("grid"))}</span></div>`;
-    const g = res.node_flow[root.id];
-    if (g === undefined) return `<div class="netwrap"><span class="netlabel" id="netlabel">${esc(this.t("grid"))}</span></div>`;
-    const label = `${this.t("grid")} · ${fmtW(Math.abs(g))} ${g >= 0 ? this.t("import") : this.t("export")}`;
-    return `<div class="netwrap"><span class="netlabel" id="netlabel">${esc(label)}</span></div>`;
-  }
-
-  _drawLinks() {
-    const host = this.shadowRoot.querySelector(".treewrap");
-    const svg = host?.querySelector(".links");
-    if (!host || !svg || !this._linkNodes) return;
-    const hb = host.getBoundingClientRect();
-    svg.setAttribute("width", host.scrollWidth);
-    svg.setAttribute("height", host.scrollHeight);
-    const box = (id) => {
-      const el = id === "__net__" ? host.querySelector("#netlabel") : host.querySelector(`[data-id="${CSS.escape(id)}"]`);
-      if (!el) return null;
-      const r = el.getBoundingClientRect();
-      return { x: r.left - hb.left + r.width / 2, w: r.width, top: r.top - hb.top, bottom: r.bottom - hb.top };
-    };
-    svg.innerHTML = cwMetroSvg(cwLanes(this._linkNodes, this._live.result), box, fmtW);
-  }
-
-  _meterHTML(meter, nodes) {
+  _meterHTML(meter, nodes, pos) {
     const res = this._live.result;
     const party = this._partyOf(meter.id, nodes);
     const isRoot = meter.data.kind === "grid";
     const isRest = meter.data.kind === "virtual";
     const flow = res ? res.node_flow[meter.id] : undefined;
-    const flow_ = flow;
     const bad = this._isMissing(meter.data.power_entity);
     const sel = this._sel === meter.id ? " sel" : "";
     let body;
@@ -748,33 +726,34 @@ class CommonWattPanel extends HTMLElement {
         <div class="sub">${esc(isRest ? this.t("computed") : meter.data.power_entity || "")}</div>${bar}`;
     }
     const cls = `card${isRoot ? " grid" : ""}${isRest ? " rest" : ""}${bad ? " bad" : ""}${sel}`;
-    const kids = [
-      ...this._childMeters(meter.id, nodes).map((m) => this._meterHTML(m, nodes)),
-      ...this._sourcesAt(meter.id, nodes).map((s) => this._sourceHTML(s)),
-    ];
-    let bars = "";
-    if (!isRoot && res) {
-      const pr = party ? res.parties[party.id] : null;
-      bars = pr
-        ? this._bars([["f-own", pr.own_used], ["f-sh", pr.shared_total], ["f-grid", pr.grid]], "dn")
-        : this._bars([["f-grid", Math.abs(flow_ || 0)]], (flow_ || 0) >= 0 ? "dn" : "up");
-    }
-    return `<li><button class="${cls}" data-id="${esc(meter.id)}">${body}</button>${kids.length ? `<ul>${kids.join("")}</ul>` : ""}</li>`;
+    return `<button class="${cls} abs" ${pos} data-id="${esc(meter.id)}">${body}</button>`;
   }
 
-  _sourceHTML(src) {
+  _sourceHTML(src, pos, value) {
     const res = this._live.result;
     const sr = res ? res.sources[src.id] : null;
     const shared = src.data.ownership === "shared";
     const bad = this._isMissing(src.data.power_entity);
     const sel = this._sel === src.id ? " sel" : "";
     const kind = { pv: this.t("pv"), battery: this.t("battery"), other: this.t("other") }[src.data.source_kind || "pv"];
-    const prod = sr ? sr.production : 0;
-    const bars = this._bars([[shared ? "f-sh" : "f-own", Math.abs(prod)]], prod >= 0 ? "up" : "dn");
-    return `<li><button class="card small src-${shared ? "shared" : "private"}${bad ? " bad" : ""}${sel}" data-id="${esc(src.id)}">
+    return `<button class="card small abs src-${shared ? "shared" : "private"}${bad ? " bad" : ""}${sel}" ${pos} data-id="${esc(src.id)}">
       <div class="row"><span class="cname">${icon(src.data.source_kind || "pv")}<span>${esc(src.title)}</span></span></div>
-      <div class="val">${bad ? esc(this.t("noData")) : fmtW(sr ? sr.production : null)}</div>
-      <div class="sub"><span class="badge ${shared ? "shared" : "private"}">${esc(this.t(shared ? "shared" : "private"))}</span> ${esc(kind)}${sr && sr.feed_in > 1 ? ` · ${esc(this.t("feedIn"))} ${fmtW(sr.feed_in)}` : ""}${sr && sr.production < -1 ? ` · ${esc(this.t("charging"))}` : ""}</div></button></li>`;
+      <div class="val">${bad ? esc(this.t("noData")) : fmtW(value ?? (sr ? sr.production : null))}</div>
+      <div class="sub"><span class="badge ${shared ? "shared" : "private"}">${esc(this.t(shared ? "shared" : "private"))}</span> ${esc(kind)}${sr && sr.feed_in > 1 ? ` · ${esc(this.t("feedIn"))} ${fmtW(sr.feed_in)}` : ""}${sr && sr.production < -1 ? ` · ${esc(this.t("charging"))}` : ""}</div></button>`;
+  }
+
+  _batteryHTML(b, pos) {
+    const { power, soc } = b.bat;
+    let sub = "";
+    if (power !== null) {
+      sub = power >= 1 ? `${this.t("charging")} ${fmtW(power)}`
+        : power <= -1 ? `${this.t("discharging")} ${fmtW(-power)}` : this.t("idle");
+    }
+    const sel = this._sel === b.s.id ? " sel" : "";
+    return `<button class="card small abs src-private${sel}" ${pos} data-id="${esc(b.s.id)}">
+      <div class="row"><span class="cname">${icon("battery")}<span>${esc(this.t("battery"))}</span></span></div>
+      <div class="val">${soc === null ? "—" : `${Math.round(soc)} %`}</div>
+      <div class="sub">${esc(b.s.title)}${sub ? ` · ${esc(sub)}` : ""}</div></button>`;
   }
 
   _errText(code) {
