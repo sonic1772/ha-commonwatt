@@ -26,8 +26,9 @@ Money accounts
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from .energy import GRID_IMPORT, party_key, source_key
@@ -80,6 +81,39 @@ def price_factor(unit: str | None) -> float:
     if text.startswith(("ct", "cent", "¢", "c/")):
         factor /= 100
     return factor
+
+
+def _number(value: Any) -> float | None:
+    if value in (None, ""):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _day(value: Any) -> date | None:
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
+def fixed_price(
+    data: Mapping[str, Any], fixed_key: str, next_key: str, from_key: str, today: date
+) -> float | None:
+    """Fixed price valid ``today``.
+
+    A new price entered ahead of time takes over from the start of its
+    valid-from day; until then (or without a valid date) the current one applies.
+    """
+    start = _day(data.get(from_key))
+    upcoming = _number(data.get(next_key))
+    if upcoming is not None and start is not None and today >= start:
+        return upcoming
+    return _number(data.get(fixed_key))
 
 
 @dataclass

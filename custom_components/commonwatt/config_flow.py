@@ -55,6 +55,7 @@ from .const import (
     ENERGY_METHOD_METERS,
     ENERGY_METHOD_POWER,
     NO_PARENT,
+    PRICE_CHANGES,
     POWER_MODE_SIGNED,
     POWER_MODE_UNSIGNED,
     SOURCE_KIND_BATTERY,
@@ -108,7 +109,23 @@ def _price_fields(
         fields[vol.Optional(entity_key, description={"suggested_value": data.get(entity_key)})] = (
             PRICE_ENTITY
         )
+        next_key, from_key = PRICE_CHANGES[fixed_key]
+        fields[vol.Optional(next_key, description={"suggested_value": data.get(next_key)})] = (
+            _price(currency)
+        )
+        fields[vol.Optional(from_key, description={"suggested_value": data.get(from_key)})] = (
+            selector.DateSelector()
+        )
     return fields
+
+
+def _check_price_changes(user_input: dict[str, Any], errors: dict[str, str]) -> None:
+    """A new price needs its valid-from day and the other way round."""
+    for next_key, from_key in PRICE_CHANGES.values():
+        has_next = user_input.get(next_key) not in (None, "")
+        has_from = bool(user_input.get(from_key))
+        if has_next != has_from:
+            errors[from_key if has_next else next_key] = "price_change_incomplete"
 
 
 def _select(options: list[str], key: str) -> selector.SelectSelector:
@@ -134,6 +151,7 @@ def _choice_selector(options: list[selector.SelectOptionDict]) -> selector.Selec
 
 SOURCE_PRICE_KEYS = (
     CONF_PRICE, CONF_PRICE_ENTITY, CONF_FEED_IN_PRICE, CONF_FEED_IN_PRICE_ENTITY,
+    *(key for pair in PRICE_CHANGES.values() for key in pair),
 )
 
 
@@ -286,6 +304,7 @@ class MeterSubentryFlow(_Base):
                 and not (user_input.get(CONF_IMPORT_ENERGY) and user_input.get(CONF_EXPORT_ENERGY))
             ):
                 errors[CONF_POWER_MODE] = "counters_required"
+            _check_price_changes(user_input, errors)
             if not errors:
                 name = user_input.pop(CONF_NAME)
                 return self._finish(name, user_input)
@@ -381,7 +400,10 @@ class SourceSubentryFlow(_Base):
         parties = _choices(entry, SUBENTRY_PARTY)
         if not meters or not parties:
             return self.async_abort(reason="no_meters_or_parties")
+        errors: dict[str, str] = {}
         if user_input is not None:
+            _check_price_changes(user_input, errors)
+        if user_input is not None and not errors:
             self._title = user_input.pop(CONF_NAME)
             self._data = {**data, **user_input}
             # an optional field left empty clears the old value
@@ -394,6 +416,9 @@ class SourceSubentryFlow(_Base):
             if user_input[CONF_OWNERSHIP] == Ownership.PRIVATE:
                 return await self.async_step_private()
             return await self.async_step_shared()
+        if user_input is not None:
+            data = {**data, **user_input}
+            title = user_input.get(CONF_NAME, title)
         schema = vol.Schema(
             {
                 vol.Required(CONF_NAME, default=title): str,
@@ -434,7 +459,7 @@ class SourceSubentryFlow(_Base):
                 ): _select([o.value for o in Ownership], "ownership"),
             }
         )
-        return self.async_show_form(step_id="user", data_schema=schema)
+        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
     async_step_reconfigure = async_step_user
 

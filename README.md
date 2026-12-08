@@ -79,11 +79,11 @@ Requires Home Assistant 2025.6 or newer. Brand images are shown from Home Assist
 
 **Meter:** name; type (*grid*, *sub meter*, *virtual*); parent meter; power sensor (W or kW); sign (*signed*: negative = feed-in, or *unsigned + direction from counters*); import and export energy counters (needed for unsigned meters and for matching the real readings); invert (for meters mounted the other way round); maximum power (readings above it are measurement errors, see *Plausibility checks*).
 
-**Meter** prices (grid meter only): *grid price* per kWh, optionally a *grid price entity* (see *Costs and revenues*).
+**Meter** prices (grid meter only): *grid price* per kWh, optionally a *grid price entity* and a *new grid price* with its *valid-from* day (see *Costs and revenues*).
 
 **Party:** name; the meter that measures its consumption (one meter per party).
 
-**Source:** name; type (*PV*, *battery*, *other*); meter it is connected behind; power sensor (positive = production, battery: positive = discharging); invert; *private* with an owner, or *shared* with a rule and a share per party; maximum power; optional energy counters for production and for what the source draws itself (standby, charging). With a production counter the source's kWh are aligned with it every 5 minutes, which is recommended for calibrated PV meters. Optional battery power (charging positive) and charge level of a battery inside the source, e.g. the battery of a balcony plant; they are only shown in the dashboard card and do not change the calculation. Optional prices: *price for parties* per kWh a party receives from this source, and *feed-in tariff* per kWh the source feeds in, each with an optional entity (see *Costs and revenues*).
+**Source:** name; type (*PV*, *battery*, *other*); meter it is connected behind; power sensor (positive = production, battery: positive = discharging); invert; *private* with an owner, or *shared* with a rule and a share per party; maximum power; optional energy counters for production and for what the source draws itself (standby, charging). With a production counter the source's kWh are aligned with it every 5 minutes, which is recommended for calibrated PV meters. Optional battery power (charging positive) and charge level of a battery inside the source, e.g. the battery of a balcony plant; they are only shown in the dashboard card and do not change the calculation. Optional prices: *price for parties* per kWh a party receives from this source, and *feed-in tariff* per kWh the source feeds in, each with an optional entity and a new value with its valid-from day (see *Costs and revenues*).
 
 ## Supported meters
 
@@ -116,6 +116,8 @@ Every price is set in the currency of your Home Assistant installation per kWh: 
 - **Grid price** (grid meter): what a kWh from the grid costs.
 - **Price for parties** (source): what a party pays per kWh it receives from a shared PV system, or the owner pays for its private balcony plant (e.g. to account for its purchase). Leave empty if the source is free.
 - **Feed-in tariff** (source): what is paid per kWh the source feeds into the grid.
+
+**Price changes ahead of time:** next to each fixed price you can enter a *new price* and the day it is *valid from*. Until that day the current price applies, from 00:00 local time on that day the new one; costs booked before stay as they are. Once it applies you can move it into the main field and clear the two fields, or simply leave it; there is one pending change per price.
 
 Sensors appear only where a price is set (`monetary`, state class `total`):
 

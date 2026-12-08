@@ -21,6 +21,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_EXPORT_ENERGY,
@@ -53,12 +54,13 @@ from .const import (
     ENERGY_METHOD_METERS,
     ENERGY_METHOD_POWER,
     NO_PARENT,
+    PRICE_CHANGES,
     POWER_MODE_UNSIGNED,
     SUBENTRY_METER,
     SUBENTRY_PARTY,
     SUBENTRY_SOURCE,
 )
-from .costs import CostBook, PricePlan, SourcePrices, price_factor
+from .costs import CostBook, PricePlan, SourcePrices, fixed_price, price_factor
 from .energy import Ledger, SourceCounters
 from .metered import NodeReading, Slice, Slicer
 from .engine import (
@@ -248,7 +250,10 @@ class InputReader:
             return None
 
     def price(self, data: dict[str, Any], fixed_key: str, entity_key: str) -> float | None:
-        """Price per kWh of a node: the price entity while it has a value, else the fixed price."""
+        """Price per kWh of a node: the price entity while it has a value, else the fixed price.
+
+        The fixed price is the new one once its valid-from day has begun.
+        """
         entity_id = data.get(entity_key)
         state = self.hass.states.get(entity_id) if entity_id else None
         if state is not None:
@@ -258,13 +263,8 @@ class InputReader:
                 pass
             else:
                 return value * price_factor(state.attributes.get("unit_of_measurement"))
-        fixed = data.get(fixed_key)
-        if fixed in (None, ""):
-            return None
-        try:
-            return float(fixed)
-        except (TypeError, ValueError):
-            return None
+        next_key, from_key = PRICE_CHANGES[fixed_key]
+        return fixed_price(data, fixed_key, next_key, from_key, dt_util.now().date())
 
     def grid_sign(self, node_id: str, data: dict[str, Any], *, remember: bool = True) -> float:
         """Direction of an unsigned grid meter from its energy counters."""

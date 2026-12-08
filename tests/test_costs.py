@@ -324,3 +324,86 @@ def test_panel_schema_accepts_prices() -> None:
     assert "price_entity" not in nodes[0]["data"]
     assert nodes[1]["data"]["feed_in_price_entity"] == "sensor.verguetung"
     assert "feed_in_price" not in nodes[1]["data"]
+
+
+def test_price_change_ahead_of_time() -> None:
+    from datetime import date
+
+    from custom_components.commonwatt.costs import fixed_price
+
+    data = {"price": 0.32, "price_next": 0.35, "price_from": "2027-01-01"}
+    args = ("price", "price_next", "price_from")
+    assert fixed_price(data, *args, date(2026, 12, 31)) == 0.32
+    assert fixed_price(data, *args, date(2027, 1, 1)) == 0.35
+    assert fixed_price({**data, "price_from": date(2027, 1, 1)}, *args, date(2027, 1, 2)) == 0.35
+    # without a usable day or new price the current price stays
+    assert fixed_price({**data, "price_from": "bald"}, *args, date(2030, 1, 1)) == 0.32
+    assert fixed_price({**data, "price_next": ""}, *args, date(2030, 1, 1)) == 0.32
+    # only a future price: nothing is charged before its day
+    assert fixed_price({"price_next": 0.35, "price_from": "2027-01-01"}, *args,
+                       date(2026, 12, 31)) is None
+
+
+async def test_reader_uses_new_price_from_its_day(hass: HomeAssistant, freezer) -> None:
+    reader = coord_reader(hass)
+    data = {"feed_in_price": 0.08, "feed_in_price_next": 0.07,
+            "feed_in_price_from": "2027-01-01"}
+    freezer.move_to("2026-12-31 12:00:00+00:00")
+    assert reader.price(data, "feed_in_price", "feed_in_price_entity") == 0.08
+    freezer.move_to("2027-01-01 12:00:00+00:00")
+    assert reader.price(data, "feed_in_price", "feed_in_price_entity") == 0.07
+
+
+async def test_price_change_needs_both_fields(hass: HomeAssistant) -> None:
+    hass.states.async_set("sensor.hz", "0", W)
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Haus", data={"update_interval": 5},
+        subentries_data=[
+            _sub("meter", "Netz", {"kind": "grid", "parent": "__none__",
+                                   "power_entity": "sensor.hz", "power_mode": "signed"}),
+            _sub("party", "A", {"meter": "x"}),
+        ],
+    )
+    entry.add_to_hass(hass)
+    grid_id = next(s for s, v in entry.subentries.items() if v.title == "Netz")
+    grid = {"name": "Netz", "kind": "grid", "parent": "__none__",
+            "power_entity": "sensor.hz", "power_mode": "signed", "invert": False,
+            "price": 0.32}
+    result = await entry.start_subentry_reconfigure_flow(hass, grid_id)
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {**grid, "price_next": 0.35}
+    )
+    assert result["errors"] == {"price_from": "price_change_incomplete"}
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {**grid, "price_from": "2027-01-01"}
+    )
+    assert result["errors"] == {"price_next": "price_change_incomplete"}
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {**grid, "price_next": 0.35, "price_from": "2027-01-01"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert entry.subentries[grid_id].data["price_from"] == "2027-01-01"
+
+    source = {"name": "PV", "source_kind": "pv", "power_entity": "sensor.hz", "invert": False,
+              "meter": grid_id, "ownership": "shared", "feed_in_price_next": 0.07}
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "source"), context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.subentries.async_configure(result["flow_id"], source)
+    assert result["errors"] == {"feed_in_price_from": "price_change_incomplete"}
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {**source, "feed_in_price_from": "2027-01-01"}
+    )
+    assert result["step_id"] == "shared"
+
+
+def test_panel_schema_checks_the_day() -> None:
+    import voluptuous as vol
+
+    from custom_components.commonwatt.websocket_api import _clean_nodes
+
+    node = {"id": "g", "type": "meter", "title": "Netz",
+            "data": {"kind": "grid", "price_next": 0.35, "price_from": "2027-01-01"}}
+    assert _clean_nodes([node])[0]["data"]["price_from"] == "2027-01-01"
+    with pytest.raises(vol.Invalid):
+        _clean_nodes([{**node, "data": {"kind": "grid", "price_from": "1.1.2027"}}])

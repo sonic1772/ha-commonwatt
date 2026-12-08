@@ -26,6 +26,7 @@ from .const import (
     CONF_PRICE,
     CONF_PRICE_ENTITY,
     DOMAIN,
+    PRICE_CHANGES,
     ENERGY_METHOD_METERS,
     ENERGY_METHOD_POWER,
     SUBENTRY_METER,
@@ -89,8 +90,13 @@ def _energy(key: str, **kwargs: Any) -> dict[str, Any]:
 
 
 def _priced(data: Mapping[str, Any], fixed_key: str, entity_key: str) -> bool:
-    """Whether a price is configured (fixed or entity)."""
-    return data.get(fixed_key) not in (None, "") or bool(data.get(entity_key))
+    """Whether a price is configured (fixed, entity or a change ahead)."""
+    upcoming = PRICE_CHANGES[fixed_key][0]
+    return (
+        data.get(fixed_key) not in (None, "")
+        or data.get(upcoming) not in (None, "")
+        or bool(data.get(entity_key))
+    )
 
 
 def _power(key: str, **kwargs: Any) -> dict[str, Any]:
