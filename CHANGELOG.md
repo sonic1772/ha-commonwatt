@@ -27,7 +27,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - README: use cases, configuration parameters, supported meters, data updates, automation example, known limitations, troubleshooting, removal.
 - CI checks strict typing (mypy) and test coverage of at least 95 %.
 
+### Fixed
+- The dashboard card no longer rebuilds itself on every update: its frame stays and only the drawing is swapped, so its height stays put and the page does not jump while values change.
+
 ### Changed
+- The panel's meter tree uses the same three-tier flow layout as the dashboard card, including the battery of a source; boxes stay clickable for editing. The layout lives in a shared module (`commonwatt-flow.js`), the old metro-line module is gone.
 - Dashboard card redrawn in three tiers: grid on top feeding the units from above, own sources below feeding them from underneath, shared sources centred, private ones under their owner. All lines run on fixed orthogonal lanes, so parallel lines no longer drift apart; only feed-in runs up along the outer edge. Values are written next to the lines.
 - The balance chip explains that a calculated remainder meter balances by construction; the card only shows the balance when it is off.
 - The wizard keeps settings it does not show (limits, counters).
