@@ -19,6 +19,8 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
+    CONF_BATTERY_POWER,
+    CONF_BATTERY_SOC,
     CONF_EXPORT_ENERGY,
     CONF_IMPORT_ENERGY,
     CONF_CONSUMPTION_ENERGY,
@@ -65,6 +67,9 @@ POWER_ENTITY = selector.EntitySelector(
 )
 ENERGY_ENTITY = selector.EntitySelector(
     selector.EntitySelectorConfig(domain="sensor", device_class=SensorDeviceClass.ENERGY)
+)
+SOC_ENTITY = selector.EntitySelector(
+    selector.EntitySelectorConfig(domain="sensor", device_class=SensorDeviceClass.BATTERY)
 )
 MAX_POWER = selector.NumberSelector(
     selector.NumberSelectorConfig(
@@ -342,7 +347,10 @@ class SourceSubentryFlow(_Base):
             self._title = user_input.pop(CONF_NAME)
             self._data = {**data, **user_input}
             # an optional field left empty clears the old value
-            for key in (CONF_MAX_POWER, CONF_PRODUCTION_ENERGY, CONF_CONSUMPTION_ENERGY):
+            for key in (
+                CONF_MAX_POWER, CONF_PRODUCTION_ENERGY, CONF_CONSUMPTION_ENERGY,
+                CONF_BATTERY_POWER, CONF_BATTERY_SOC,
+            ):
                 if key not in user_input:
                     self._data.pop(key, None)
             if user_input[CONF_OWNERSHIP] == Ownership.PRIVATE:
@@ -368,6 +376,14 @@ class SourceSubentryFlow(_Base):
                     CONF_CONSUMPTION_ENERGY,
                     description={"suggested_value": data.get(CONF_CONSUMPTION_ENERGY)},
                 ): ENERGY_ENTITY,
+                vol.Optional(
+                    CONF_BATTERY_POWER,
+                    description={"suggested_value": data.get(CONF_BATTERY_POWER)},
+                ): POWER_ENTITY,
+                vol.Optional(
+                    CONF_BATTERY_SOC,
+                    description={"suggested_value": data.get(CONF_BATTERY_SOC)},
+                ): SOC_ENTITY,
                 vol.Required(CONF_METER, default=data.get(CONF_METER, meters[0]["value"])):
                     _choice_selector(meters),
                 vol.Required(

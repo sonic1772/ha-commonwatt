@@ -127,7 +127,9 @@
             "ownership": "Ownership",
             "max_power": "Maximum power",
             "production_energy_entity": "Production energy counter",
-            "consumption_energy_entity": "Consumption energy counter"
+            "consumption_energy_entity": "Consumption energy counter",
+            "battery_power_entity": "Battery power",
+            "battery_soc_entity": "Battery charge level"
           },
           "data_description": {
             "power_entity": "Production in W. Batteries: discharge positive, charging negative.",
@@ -135,7 +137,9 @@
             "ownership": "Private sources only supply their owner. Shared sources are split by a rule.",
             "max_power": "Highest power this device can really reach, in W. Larger readings are treated as measurement errors and ignored. Empty: 100 kW.",
             "production_energy_entity": "Optional: counter of the energy the source delivered (kWh). CommonWatt aligns its own figures with it every 5 minutes.",
-            "consumption_energy_entity": "Optional: counter of the energy the source drew itself, e.g. standby or charging (kWh)."
+            "consumption_energy_entity": "Optional: counter of the energy the source drew itself, e.g. standby or charging (kWh).",
+            "battery_power_entity": "Optional: power of a battery inside this source in W, charging positive, discharging negative. Only shown in the flow card, not used in the calculation.",
+            "battery_soc_entity": "Optional: charge level of that battery in %. Only shown in the flow card."
           }
         },
         "private": {

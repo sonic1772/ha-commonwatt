@@ -18,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Energy totals are stored and survive restarts and edits; they never decrease (a negative correction is taken off later bookings).
 - Power values above 100 kW are treated as transmission errors and skipped.
 - Maximum power per meter and source. Readings above it are ignored (the last plausible value stands in for up to 60 s) and counted in the diagnostics; energy counter jumps are checked against the same limit.
+- Optional battery power and charge level per source (e.g. the battery of a balcony plant), shown in the dashboard card between the source and its owner.
 - Optional energy counters for sources (production and drawn energy), aligned every 5 minutes like the grid meter; new sensor *Energy drawn* per source.
 - Home Assistant integration quality scale: status of every rule in `quality_scale.yaml`.
 - Diagnostics download (names are redacted).
@@ -27,6 +28,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - CI checks strict typing (mypy) and test coverage of at least 95 %.
 
 ### Changed
+- Dashboard card redrawn in three tiers: grid on top feeding the units from above, own sources below feeding them from underneath, shared sources centred, private ones under their owner. All lines run on fixed orthogonal lanes, so parallel lines no longer drift apart; only feed-in runs up along the outer edge. Values are written next to the lines.
 - The balance chip explains that a calculated remainder meter balances by construction; the card only shows the balance when it is off.
 - The wizard keeps settings it does not show (limits, counters).
 - No warning about missing meter values while Home Assistant is still starting.

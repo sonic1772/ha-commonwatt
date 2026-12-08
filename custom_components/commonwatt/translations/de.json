@@ -127,7 +127,9 @@
             "ownership": "Eigentum",
             "max_power": "Höchstleistung",
             "production_energy_entity": "Zählerstand Erzeugung",
-            "consumption_energy_entity": "Zählerstand Bezug"
+            "consumption_energy_entity": "Zählerstand Bezug",
+            "battery_power_entity": "Akku-Leistung",
+            "battery_soc_entity": "Akku-Ladestand"
           },
           "data_description": {
             "power_entity": "Erzeugung in W. Akkus: Entladen positiv, Laden negativ.",
@@ -135,7 +137,9 @@
             "ownership": "Private Quellen versorgen nur ihren Eigentümer. Gemeinsame Quellen werden nach einer Regel aufgeteilt.",
             "max_power": "Höchste Leistung, die dieses Gerät wirklich erreichen kann, in W. Größere Werte gelten als Fehlmessung und werden verworfen. Leer: 100 kW.",
             "production_energy_entity": "Optional: Zähler der Energie, die die Quelle geliefert hat (kWh). CommonWatt gleicht seine eigenen Werte alle 5 Minuten damit ab.",
-            "consumption_energy_entity": "Optional: Zähler der Energie, die die Quelle selbst gezogen hat, z. B. Standby oder Laden (kWh)."
+            "consumption_energy_entity": "Optional: Zähler der Energie, die die Quelle selbst gezogen hat, z. B. Standby oder Laden (kWh).",
+            "battery_power_entity": "Optional: Leistung eines Akkus in dieser Quelle in W, Laden positiv, Entladen negativ. Nur zur Anzeige in der Stromfluss-Kachel, nicht für die Berechnung.",
+            "battery_soc_entity": "Optional: Ladestand dieses Akkus in %. Nur zur Anzeige in der Stromfluss-Kachel."
           }
         },
         "private": {

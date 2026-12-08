@@ -81,7 +81,7 @@ Requires Home Assistant 2025.6 or newer. Brand images are shown from Home Assist
 
 **Party:** name; the meter that measures its consumption (one meter per party).
 
-**Source:** name; type (*PV*, *battery*, *other*); meter it is connected behind; power sensor (positive = production, battery: positive = discharging); invert; *private* with an owner, or *shared* with a rule and a share per party; maximum power; optional energy counters for production and for what the source draws itself (standby, charging). With a production counter the source's kWh are aligned with it every 5 minutes, which is recommended for calibrated PV meters.
+**Source:** name; type (*PV*, *battery*, *other*); meter it is connected behind; power sensor (positive = production, battery: positive = discharging); invert; *private* with an owner, or *shared* with a rule and a share per party; maximum power; optional energy counters for production and for what the source draws itself (standby, charging). With a production counter the source's kWh are aligned with it every 5 minutes, which is recommended for calibrated PV meters. Optional battery power (charging positive) and charge level of a battery inside the source, e.g. the battery of a balcony plant; they are only shown in the dashboard card and do not change the calculation.
 
 ## Supported meters
 
@@ -123,7 +123,9 @@ Choosing the slice length: a counter's resolution should be small compared with 
 
 ### Dashboard card
 
-CommonWatt brings its own card. Add it from the card picker (search for *CommonWatt*) or in YAML:
+CommonWatt brings its own card. It shows the live power flow in three tiers: the grid on top feeds the units from above, the units sit in the middle, and the building's own sources sit below and feed the units from underneath. Shared sources sit in the middle, private ones under their owner; a source with a battery shows the battery between the source and its owner (charge level, charging or discharging). Feed-in to the grid is the only flow that runs the other way, up along the outer edge. Line width shows the power, thin grey lines carry nothing right now.
+
+Add it from the card picker (search for *CommonWatt*) or in YAML:
 
 ```yaml
 type: custom:commonwatt-flow-card
