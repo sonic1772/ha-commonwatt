@@ -111,6 +111,8 @@ Diagnostic sensors for comparing the two energy methods (see below): grid import
 
 ### Costs and revenues
 
+Prices are entered in the panel's **Prices** view: a list of every price (grid import, and per source the price for the units and the feed-in tariff) with the price valid now, where it comes from and a planned change. Tap a row to set a fixed price or an entity, or to plan a change with its date. Below the list, the costs of each unit and the revenue of each source in the current month (from the statistics). Prices can also be set as sub entries on the integration page.
+
 Every price is set in the currency of your Home Assistant installation per kWh: a fixed value, and optionally an entity (sensor, `input_number` or `number`) that wins while it has a usable value. With an entity, dynamic tariffs or a peak/off-peak helper work; prices in ct/kWh, …/kWh and …/MWh are recognised by the entity's unit. If the entity is unavailable, the fixed value applies.
 
 - **Grid price** (grid meter): what a kWh from the grid costs.
@@ -194,7 +196,6 @@ actions:
 - Battery energy is booked to its owner directly; the origin of stored energy (PV or grid) is not tracked yet.
 - The live split is only as good as the slowest power sensor. Meters that update rarely make the balance error jump.
 - No standing charge (monthly base fee) and no per-party grid price yet; one grid price applies to all parties.
-- Prices are set on the integration page (sub entries *Meter* / *Source*) or via the panel's WebSocket API; the panel's editor does not show them yet.
 
 ## Troubleshooting
 
@@ -223,7 +224,7 @@ CommonWatt follows the [Home Assistant integration quality scale](https://develo
 1. **Core** – meter tree, parties, sources, power distribution *(this release)*
 2. **Energy** – kWh per party matching the real meter readings, spike filter, outage handling
 3. **Batteries** – origin bookkeeping and mixed price of stored energy
-4. **Prices** – grid price and per-source prices and feed-in tariffs (fixed or entity), costs per party *(done)*; next: standing charge, per-party grid price, price fields in the panel
+4. **Prices** – grid price and per-source prices and feed-in tariffs (fixed or entity), costs per party *(done)*; Prices view in the panel *(done)*; next: standing charge, per-party grid price
 5. **Monitoring** – meter health sensors, built-in notifications (pick your phone in the panel, tick what to be told about: meter offline, balance off, …) and Repairs entries
 
 ## Disclaimer

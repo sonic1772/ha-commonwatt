@@ -8,6 +8,47 @@ import { cwPlan, cwFlowSvg, cwFlowCss } from "./commonwatt-flow.js";
 
 const TEXT = {
   de: {
+    prices: {
+      view: "Preise",
+      title: "Preise",
+      hint: "Alle Preise an einem Ort. Antippen zum Ändern.",
+      what: "Was",
+      now: "Gilt jetzt",
+      origin: "Herkunft",
+      planned: "Vorgemerkt",
+      grid: "Netzbezug",
+      forUnits: "für Wohnungen",
+      forOwner: "für {name}",
+      feedIn: "Einspeisung",
+      fixed: "fest",
+      entity: "Entität",
+      entityFallback: "Entität (ohne Wert, fester Preis)",
+      none: "kein Preis",
+      from: "ab {day}: {price}",
+      addChange: "+ Änderung",
+      addPrice: "+ Preis",
+      edit: "Ändern",
+      modeFixed: "Fester Preis",
+      modeEntity: "Aus Entität",
+      price: "Preis",
+      entityField: "Preis-Entität",
+      entityHint: "Sensor oder Helfer mit dem aktuellen Preis (dynamischer Tarif, HT/NT). ct/kWh, €/kWh und €/MWh werden erkannt.",
+      fallback: "Ersatzpreis",
+      fallbackHint: "Gilt, solange die Entität keinen Wert hat. Leer lassen, wenn nicht nötig.",
+      change: "Preisänderung vormerken",
+      newPrice: "Neuer Preis",
+      validFrom: "Gültig ab",
+      changeHint: "Gilt ab 0:00 Uhr an diesem Tag. Bisherige Kosten bleiben unverändert.",
+      clearChange: "Vormerkung löschen",
+      empty: "Leer lassen = kein Preis, diese Energie kostet nichts.",
+      sideHint: "Tippe auf einen Preis, um ihn zu ändern oder eine Preisänderung mit Datum vorzumerken.",
+      costs: "Kosten {month}",
+      revenue: "{name} · Erlös {month}",
+      noCosts: "Sobald Preise eingetragen sind, stehen hier die Kosten des Monats.",
+      badPrice: "Bitte eine Zahl eingeben.",
+      needBoth: "Neuen Preis und Datum bitte zusammen eintragen.",
+      needEntity: "Bitte eine Entität wählen.",
+    },
     title: "CommonWatt",
     live: "Live",
     addUnit: "+ Wohnung",
@@ -140,6 +181,47 @@ const TEXT = {
     },
   },
   en: {
+    prices: {
+      view: "Prices",
+      title: "Prices",
+      hint: "All prices in one place. Tap to change.",
+      what: "What",
+      now: "Valid now",
+      origin: "Source",
+      planned: "Planned",
+      grid: "Grid import",
+      forUnits: "for units",
+      forOwner: "for {name}",
+      feedIn: "Feed-in",
+      fixed: "fixed",
+      entity: "entity",
+      entityFallback: "entity (no value, fixed price)",
+      none: "no price",
+      from: "from {day}: {price}",
+      addChange: "+ Change",
+      addPrice: "+ Price",
+      edit: "Change",
+      modeFixed: "Fixed price",
+      modeEntity: "From entity",
+      price: "Price",
+      entityField: "Price entity",
+      entityHint: "Sensor or helper with the current price (dynamic tariff, peak/off-peak). ct/kWh, …/kWh and …/MWh are recognised.",
+      fallback: "Fallback price",
+      fallbackHint: "Applies while the entity has no value. Leave empty if not needed.",
+      change: "Plan a price change",
+      newPrice: "New price",
+      validFrom: "Valid from",
+      changeHint: "Applies from 00:00 on that day. Costs booked before stay unchanged.",
+      clearChange: "Remove planned change",
+      empty: "Empty = no price, this energy is free.",
+      sideHint: "Tap a price to change it or to plan a price change with a date.",
+      costs: "Costs {month}",
+      revenue: "{name} · revenue {month}",
+      noCosts: "Once prices are set, the month's costs show up here.",
+      badPrice: "Please enter a number.",
+      needBoth: "Enter the new price together with its date.",
+      needEntity: "Please choose an entity.",
+    },
     title: "CommonWatt",
     live: "Live",
     addUnit: "+ Unit",
@@ -368,7 +450,7 @@ h2{margin:0;font-size:20px;font-weight:500}
 h3{margin:0;font-size:14px;font-weight:500}
 .muted{color:var(--secondary-text-color);font-size:13px;line-height:1.45}
 label.f,.f{display:flex;flex-direction:column;gap:6px;font-size:14px}
-input[type=text],input[type=number],select{box-sizing:border-box;font:inherit;font-size:14px;padding:10px;border-radius:8px;border:1px solid var(--cw-line);background:var(--card-background-color);color:var(--primary-text-color);width:100%}
+input[type=text],input[type=number],input[type=date],select{box-sizing:border-box;font:inherit;font-size:14px;padding:10px;border-radius:8px;border:1px solid var(--cw-line);background:var(--card-background-color);color:var(--primary-text-color);width:100%}
 .inp{display:flex;align-items:center;gap:8px}
 .inp input{flex:1;min-width:0}
 .livev{font-weight:500;color:var(--cw-teal);white-space:nowrap;font-size:14px}
@@ -427,6 +509,18 @@ li.cur .dot{border:2px solid var(--cw-teal)}
 @media (max-width:600px){.kpis{grid-template-columns:minmax(0,1fr)}}
 @keyframes cwdash{to{stroke-dashoffset:-48}}
 @media (prefers-reduced-motion:no-preference){.sk-flow{animation:cwdash 1.2s linear infinite}}
+.ptable{background:var(--card-background-color);border:1px solid var(--cw-line);border-radius:14px;overflow-x:auto}
+.ptable table{width:100%;border-collapse:collapse;font-size:14px;min-width:520px}
+.ptable th{text-align:left;font-weight:500;font-size:12px;color:var(--secondary-text-color);padding:12px 14px}
+.ptable td{padding:10px 14px;border-top:1px solid var(--cw-line)}
+.ptable tr.on td{background:var(--cw-teal-tint)}
+.pdot{display:inline-block;width:10px;height:10px;border-radius:99px;margin-right:10px;vertical-align:middle;flex:none}
+.plink{background:none;border:0;padding:0;color:inherit;text-align:left;min-height:36px;display:flex;align-items:center}
+.linkbtn{background:none;border:0;padding:0;color:var(--cw-teal);font-size:13px;min-height:36px}
+.pchip{padding:4px 10px;border-radius:99px;background:var(--cw-teal-tint);font-size:12px;white-space:nowrap}
+.pin{display:flex;align-items:center;gap:8px;min-width:0}.pin input{flex:1;min-width:0;width:100%}
+.box .linkbtn{align-self:flex-start}
+.mini2{display:flex;flex-wrap:wrap;gap:10px}.mini2 label{flex:1 1 140px;min-width:0}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--primary-text-color);color:var(--primary-background-color);padding:10px 16px;border-radius:8px;font-size:14px}
 `;
 
@@ -523,6 +617,10 @@ class CommonWattPanel extends HTMLElement {
       if (this._period === "now") this._renderFlow();
       return;
     }
+    if (this._view === "prices") {
+      this._renderPrices();
+      return;
+    }
     this._renderTree();
     if (!this._draft) this._renderSide();
     else this._refreshLiveInputs();
@@ -588,6 +686,16 @@ class CommonWattPanel extends HTMLElement {
         this._navigate("/config/integrations/dashboard/add?domain=commonwatt"));
       return;
     }
+    if (this._view === "prices") {
+      root.innerHTML = `<style>${STYLE}</style><div class="app">${this._headerHTML(true)}
+        <div class="body"><main id="prices"></main><aside id="pside"></aside></div></div>`;
+      this._bindHeader();
+      this._pSig = null;
+      this._pStats = null;
+      this._renderPrices();
+      this._renderPriceSide();
+      return;
+    }
     if (this._view === "flow") {
       root.innerHTML = `<style>${STYLE}</style><div class="app">${this._headerHTML(true)}
         <div class="body"><main id="flow"></main></div></div>`;
@@ -612,10 +720,11 @@ class CommonWattPanel extends HTMLElement {
     const viewSeg = withTools && !this._wizard
       ? `<div class="seg" role="group" aria-label="Ansicht">
           <button data-view="tree" class="${this._view === "tree" ? "on" : ""}">${esc(this.t("viewTree"))}</button>
-          <button data-view="flow" class="${this._view === "flow" ? "on" : ""}">${esc(this.t("viewFlow"))}</button></div>`
+          <button data-view="flow" class="${this._view === "flow" ? "on" : ""}">${esc(this.t("viewFlow"))}</button>
+          <button data-view="prices" class="${this._view === "prices" ? "on" : ""}">${esc(this.t("prices.view"))}</button></div>`
       : "";
     const tools = withTools && !this._wizard
-      ? `<div class="tools">${viewSeg}
+      ? this._view === "prices" ? `<div class="tools">${viewSeg}</div>` : `<div class="tools">${viewSeg}
           <button class="btn" data-add="unit">${esc(this.t("addUnit"))}</button>
           <button class="btn" data-add="source">${esc(this.t("addSource"))}</button>
           <button class="btn" data-add="meter">${esc(this.t("addMeter"))}</button>
@@ -645,6 +754,7 @@ class CommonWattPanel extends HTMLElement {
       b.addEventListener("click", () => {
         this._view = b.dataset.view;
         this._draft = null;
+        this._priceEdit = null;
         this._sel = null;
         this._render();
       }));
@@ -1223,6 +1333,276 @@ class CommonWattPanel extends HTMLElement {
     t.textContent = text;
     this.shadowRoot.appendChild(t);
     setTimeout(() => t.remove(), 2000);
+  }
+
+  // ---------- prices view ----------
+  get _cents() {
+    return (this._hass.config?.currency || "EUR") === "EUR";
+  }
+  get _priceUnit() {
+    return this._cents ? "ct/kWh" : `${this._hass.config?.currency || ""}/kWh`;
+  }
+  get _lang() {
+    return this._hass.locale?.language || this._hass.language || "de";
+  }
+  // stored prices are currency per kWh, the panel shows ct/kWh for euro
+  _toShown(v) {
+    if (v === null || v === undefined || v === "") return "";
+    const n = Number(v) * (this._cents ? 100 : 1);
+    return String(Math.round(n * 10000) / 10000).replace(".", this._lang.startsWith("de") ? "," : ".");
+  }
+  _fromShown(text) {
+    const t = String(text ?? "").trim().replace(",", ".");
+    if (!t) return null;
+    const n = Number(t);
+    if (!Number.isFinite(n)) return NaN;
+    return Math.round((n / (this._cents ? 100 : 1)) * 1e8) / 1e8;
+  }
+  _fmtPrice(v) {
+    if (v === null || v === undefined) return "—";
+    const n = v * (this._cents ? 100 : 1);
+    return `${n.toLocaleString(this._lang, { maximumFractionDigits: this._cents ? 2 : 4 })} ${this._priceUnit}`;
+  }
+  _fmtMoney(v) {
+    if (v === null || v === undefined) return "—";
+    return v.toLocaleString(this._lang, { style: "currency", currency: this._hass.config?.currency || "EUR" });
+  }
+  _today() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  _fmtDay(iso) {
+    const [y, m, d] = String(iso).split("-").map(Number);
+    if (!y || !m || !d) return String(iso);
+    return new Date(y, m - 1, d).toLocaleDateString(this._lang, { day: "2-digit", month: "2-digit", year: "numeric" });
+  }
+  _entityPrice(entityId) {
+    const st = entityId && this._hass.states[entityId];
+    if (!st) return null;
+    const v = parseFloat(st.state);
+    if (Number.isNaN(v)) return null;
+    const u = String(st.attributes.unit_of_measurement || "").toLowerCase().replace(/\s/g, "");
+    let f = u.endsWith("/mwh") ? 0.001 : u.endsWith("/wh") ? 1000 : 1;
+    if (/^(ct|cent|¢|c\/)/.test(u)) f /= 100;
+    return v * f;
+  }
+  _priceRows() {
+    const nodes = this._nodes;
+    const rows = [];
+    const root = this._rootMeter();
+    if (root) rows.push({ node: root, key: "price", ent: "price_entity", label: this.t("prices.grid"), color: "#3B6FB6" });
+    const colors = { pv: "#E8890C", battery: "#1F9E8F", other: "#8A9893" };
+    for (const src of this._byType(nodes, "source")) {
+      const color = colors[src.data.source_kind] || colors.other;
+      const owner = src.data.ownership === "shared" ? null : this._node(src.data.owner);
+      const who = owner ? this.t("prices.forOwner", { name: owner.title }) : this.t("prices.forUnits");
+      rows.push({ node: src, key: "price", ent: "price_entity", label: `${src.title} · ${who}`, color });
+      rows.push({ node: src, key: "feed_in_price", ent: "feed_in_price_entity", label: `${src.title} · ${this.t("prices.feedIn")}`, color });
+    }
+    return rows;
+  }
+  _rowState(row) {
+    const d = row.node.data;
+    const num = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
+    const fixed = num(d[row.key]);
+    const next = num(d[`${row.key}_next`]);
+    const from = d[`${row.key}_from`] || null;
+    const started = next !== null && from && this._today() >= from;
+    const fixedNow = started ? next : fixed;
+    const entity = d[row.ent] || null;
+    const entVal = entity ? this._entityPrice(entity) : null;
+    const current = entVal ?? fixedNow;
+    const origin = entity ? (entVal !== null ? "entity" : current !== null ? "entityFallback" : "none")
+      : current !== null ? "fixed" : "none";
+    const pending = next !== null && from && !started ? { next, from } : null;
+    return { current, origin, pending, entity, fixed, next, from };
+  }
+
+  _renderPrices() {
+    const el = this.shadowRoot.getElementById("prices");
+    if (!el) return;
+    const rows = this._priceRows();
+    const states = rows.map((r) => this._rowState(r));
+    const sig = JSON.stringify([this._nodes, states.map((s) => s.current), this._priceEdit?.i]);
+    if (sig === this._pSig) return;
+    this._pSig = sig;
+    this._pRows = rows;
+    const body = rows.map((r, i) => {
+      const st = states[i];
+      const planned = st.pending
+        ? `<span class="pchip">${esc(this.t("prices.from", { day: this._fmtDay(st.pending.from), price: this._fmtPrice(st.pending.next) }))}</span>`
+        : `<button class="linkbtn" data-prow="${i}" data-pfocus="change">${esc(this.t(st.origin === "none" ? "prices.addPrice" : "prices.addChange"))}</button>`;
+      return `<tr class="${this._priceEdit?.i === i ? "on" : ""}">
+        <td><button class="plink" data-prow="${i}"><span class="pdot" style="background:${r.color}"></span>${esc(r.label)}</button></td>
+        <td><b>${st.current === null ? `<span class="muted">${esc(this.t("prices.none"))}</span>` : esc(this._fmtPrice(st.current))}</b></td>
+        <td class="muted">${esc(st.origin === "none" ? "–" : this.t(`prices.${st.origin}`))}</td>
+        <td>${planned}</td></tr>`;
+    }).join("");
+    el.innerHTML = `<div class="flowview">
+      <div class="row"><h2>${esc(this.t("prices.title"))}</h2></div>
+      <p class="muted">${esc(this.t("prices.hint"))}</p>
+      <div class="ptable"><table>
+        <thead><tr><th>${esc(this.t("prices.what"))}</th><th>${esc(this.t("prices.now"))}</th><th>${esc(this.t("prices.origin"))}</th><th>${esc(this.t("prices.planned"))}</th></tr></thead>
+        <tbody>${body}</tbody></table></div>
+      <div id="pcost">${this._priceCostsHTML()}</div></div>`;
+    el.querySelectorAll("[data-prow]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const i = Number(b.dataset.prow);
+        const st = this._rowState(this._pRows[i]);
+        this._priceEdit = { i, mode: st.entity ? "entity" : "fixed", focus: b.dataset.pfocus || "price" };
+        this._pSig = null;
+        this._renderPrices();
+        this._renderPriceSide();
+      }));
+    if (!this._pStats) this._loadPriceStats();
+  }
+
+  _priceCostsHTML() {
+    const tiles = this._pStats?.tiles;
+    if (!tiles) return `<div class="kpis"><div class="kpi"><span class="muted">…</span></div></div>`;
+    if (!tiles.length) return `<p class="muted">${esc(this.t("prices.noCosts"))}</p>`;
+    return `<div class="kpis">${tiles
+      .map((t) => `<div class="kpi"><span class="muted">${esc(t.label)}</span><b>${esc(this._fmtMoney(t.value))}</b></div>`)
+      .join("")}</div>`;
+  }
+
+  async _loadPriceStats() {
+    this._pStats = { tiles: null };
+    const ent = this._building?.entities || {};
+    const e = this._entryId;
+    const month = new Date().toLocaleDateString(this._lang, { month: "long" });
+    const want = [];
+    for (const p of this._byType(this._nodes, "party")) {
+      want.push({ label: `${p.title} · ${this.t("prices.costs", { month })}`, uids: [`${e}_${p.id}_cost_total`] });
+    }
+    for (const s of this._byType(this._nodes, "source")) {
+      want.push({ label: this.t("prices.revenue", { name: s.title, month }), uids: [`${e}_${s.id}_revenue_sales`, `${e}_${s.id}_revenue_feed_in`] });
+    }
+    const change = async (sid) => {
+      try {
+        const r = await this._hass.callWS({ type: "recorder/statistic_during_period", statistic_id: sid, calendar: { period: "month" }, types: ["change"] });
+        return r?.change ?? 0;
+      } catch (err) {
+        return 0;
+      }
+    };
+    const tiles = [];
+    for (const w of want) {
+      const sids = w.uids.map((u) => ent[u]).filter(Boolean);
+      if (!sids.length) continue;
+      const values = await Promise.all(sids.map(change));
+      tiles.push({ label: w.label, value: values.reduce((a, b) => a + b, 0) });
+    }
+    this._pStats = { tiles };
+    const box = this.shadowRoot.getElementById("pcost");
+    if (box) box.innerHTML = this._priceCostsHTML();
+  }
+
+  _priceEntityList() {
+    return this._entityList("cw-price", (s) =>
+      /^(sensor|input_number|number)\./.test(s.entity_id) &&
+      (s.entity_id.startsWith("input_number.") || /\/(k|m)?wh$/i.test(String(s.attributes.unit_of_measurement || "").replace(/\s/g, ""))));
+  }
+
+  _renderPriceSide() {
+    const el = this.shadowRoot.getElementById("pside");
+    if (!el) return;
+    const pe = this._priceEdit;
+    const row = pe && this._pRows?.[pe.i];
+    if (!row) {
+      el.innerHTML = `<h2>${esc(this.t("prices.title"))}</h2><p class="muted">${esc(this.t("prices.sideHint"))}</p>`;
+      return;
+    }
+    const st = this._rowState(row);
+    const unit = esc(this._priceUnit);
+    const priceField = (name, label, value, hint) => `<label class="f">${esc(label)}
+      <span class="pin"><input type="text" name="${name}" inputmode="decimal" autocomplete="off" value="${esc(this._toShown(value))}"><span class="muted">${unit}</span></span>
+      ${hint ? `<span class="muted">${esc(hint)}</span>` : ""}</label>`;
+    const fixedPart = pe.mode === "fixed"
+      ? priceField("p", this.t("prices.price"), st.fixed, this.t("prices.empty"))
+      : `${this._priceEntityList()}<label class="f">${esc(this.t("prices.entityField"))}
+          <span class="inp"><input type="text" name="pe" list="cw-price" autocomplete="off" spellcheck="false" value="${esc(st.entity || "")}"></span>
+          <span class="muted">${esc(this.t("prices.entityHint"))}</span></label>
+         ${priceField("p", this.t("prices.fallback"), st.fixed, this.t("prices.fallbackHint"))}`;
+    el.innerHTML = `<h2>${esc(row.label)}</h2>
+      <div class="seg" role="group" aria-label="${esc(this.t("prices.origin"))}">
+        <button data-pmode="fixed" class="${pe.mode === "fixed" ? "on" : ""}">${esc(this.t("prices.modeFixed"))}</button>
+        <button data-pmode="entity" class="${pe.mode === "entity" ? "on" : ""}">${esc(this.t("prices.modeEntity"))}</button></div>
+      ${fixedPart}
+      <div class="box"><b>${esc(this.t("prices.change"))}</b>
+        <div class="mini2">
+          <label class="f">${esc(this.t("prices.newPrice"))}<span class="pin"><input type="text" name="pn" inputmode="decimal" autocomplete="off" value="${esc(this._toShown(st.next))}"><span class="muted">${unit}</span></span></label>
+          <label class="f">${esc(this.t("prices.validFrom"))}<input type="date" name="pd" value="${esc(st.from || "")}"></label>
+        </div>
+        <span class="muted">${esc(this.t("prices.changeHint"))}</span>
+        ${st.next !== null || st.from ? `<button class="linkbtn" id="pclear">${esc(this.t("prices.clearChange"))}</button>` : ""}
+      </div>
+      <div class="err" id="ferr"></div>
+      <div class="actions">
+        <button class="btn primary" id="psave">${esc(this.t("save"))}</button>
+        <button class="btn" id="pcancel">${esc(this.t("cancel"))}</button></div>`;
+    el.querySelectorAll("[data-pmode]").forEach((b) =>
+      b.addEventListener("click", () => {
+        pe.mode = b.dataset.pmode;
+        this._renderPriceSide();
+      }));
+    el.querySelector("#pclear")?.addEventListener("click", () => {
+      el.querySelector('[name="pn"]').value = "";
+      el.querySelector('[name="pd"]').value = "";
+    });
+    el.querySelector("#pcancel").addEventListener("click", () => {
+      this._priceEdit = null;
+      this._pSig = null;
+      this._renderPrices();
+      this._renderPriceSide();
+    });
+    el.querySelector("#psave").addEventListener("click", () => this._savePrice(el, row));
+    el.querySelector(pe.focus === "change" ? '[name="pn"]' : '[name="p"]')?.focus();
+  }
+
+  async _savePrice(el, row) {
+    const err = el.querySelector("#ferr");
+    const val = (n) => el.querySelector(`[name="${n}"]`)?.value ?? "";
+    const price = this._fromShown(val("p"));
+    const next = this._fromShown(val("pn"));
+    const from = val("pd").trim();
+    if (Number.isNaN(price) || Number.isNaN(next)) {
+      err.textContent = this.t("prices.badPrice");
+      return;
+    }
+    if ((next === null) !== !from) {
+      err.textContent = this.t("prices.needBoth");
+      return;
+    }
+    const entity = this._priceEdit.mode === "entity" ? val("pe").trim() : "";
+    if (this._priceEdit.mode === "entity" && !entity) {
+      err.textContent = this.t("prices.needEntity");
+      return;
+    }
+    const nodes = this._nodes.map((n) => structuredClone(n));
+    const d = nodes.find((n) => n.id === row.node.id).data;
+    const put = (k, v) => {
+      if (v === null || v === "") delete d[k];
+      else d[k] = v;
+    };
+    put(row.key, price);
+    put(row.ent, entity);
+    put(`${row.key}_next`, next);
+    put(`${row.key}_from`, from);
+    const btn = el.querySelector("#psave");
+    btn.disabled = true;
+    btn.textContent = this.t("saving");
+    try {
+      await this._apply(nodes);
+      this._priceEdit = null;
+      this._pSig = null;
+      this._pStats = null;
+      this._renderPriceSide();
+    } catch (e) {
+      err.textContent = this._errText(e.code || e.message || e);
+      btn.disabled = false;
+      btn.textContent = this.t("save");
+    }
   }
 
   // ---------- flow view (who gets what) ----------
